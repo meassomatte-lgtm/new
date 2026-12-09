@@ -37,36 +37,91 @@ function makeLogo(img) {
   c.drawImage(img, 600 - 480, 600 - 480, 960, 960, 0, 0, 960, 960);
   return cv;
 }
+// After-Effects-style reveal (user's Pinterest reference): a spark flies in, the mark draws on as a
+// glowing white outline, fills green, then becomes a thick 3-D disc that tilts, floats and recedes.
+const ARCS = [[-0.62, 0.30, -0.1, 0.62, 0.20], [-0.55, 0.05, -0.02, 0.50, 0.15], [-0.47, -0.17, 0.04, 0.38, 0.11]];   // x0, y0(from centre, up+), bend, x1, thickness (in r)
+function logoPath(ctx, r, i) {
+  const [x0, y0, bend, x1] = ARCS[i];
+  const yy = -y0 * r;
+  ctx.beginPath();
+  ctx.moveTo(x0 * r, yy);
+  ctx.quadraticCurveTo(0, yy - 0.16 * r + bend * r, x1 * r, yy + (0.12 - i * 0.02) * r);
+}
 function sLogo(ctx, t) {
   fill(ctx, C.black);
-  const lt = t - CUT.logo;
-  // drifting green dust in depth
+  const lt = t - CUT.logo, D = CUT.laptop - CUT.logo;          // 1.7 s
   const R = mulberry32(5);
-  for (let i = 0; i < 40; i++) {
-    const x = R() * W, y0 = R() * H, z = 0.3 + R() * 0.7, r = 2 + z * 5;
-    const y = (y0 - lt * 60 * z + H) % H;
-    ctx.beginPath(); ctx.arc(x + Math.sin(lt * 0.8 + i) * 20 * z, y, r, 0, M.TAU);
-    ctx.fillStyle = `rgba(30,215,96,${0.15 + 0.35 * z})`; ctx.fill();
+  for (let i = 0; i < 30; i++) {
+    const x = R() * W, y0 = R() * H, z = 0.3 + R() * 0.7;
+    const y = (y0 - lt * 80 * z + H) % H;
+    ctx.beginPath(); ctx.arc(x, y, 1.5 + z * 4, 0, M.TAU); ctx.fillStyle = `rgba(30,215,96,${0.1 + 0.3 * z})`; ctx.fill();
   }
-  const k = sp(t, CUT.logo - 0.15, { stiffness: 120, damping: 14 });
-  const bob = Math.sin(lt * 2.2) * 26, tilt = Math.sin(lt * 1.6) * 0.35;
-  const s = 0.55 + 0.45 * k + 0.03 * Math.sin(lt * 3);
-  // pulse ring on "Spotify"
-  const pr = prog(t, 4.1, 4.85);
-  const gl = ctx.createRadialGradient(W / 2, 960 + bob, 50, W / 2, 960 + bob, 700);
-  gl.addColorStop(0, `rgba(30,215,96,${0.35 * k})`); gl.addColorStop(1, 'rgba(0,0,0,0)');
+  const cx = W / 2, cy = 960, r = 300;
+  const pOut = E.inOutCubic(prog(lt, 0.12, 0.45));           // outline draws
+  const pFill = E.outCubic(prog(lt, 0.38, 0.62));            // colour fills
+  const p3d = E.inOutCubic(prog(lt, 0.55, 0.95));            // thickness grows
+  const pOff = E.inCubic(prog(lt, D - 0.3, D));              // recede at the end
+  // spark flying in
+  if (lt < 0.2) {
+    const q = E.outCubic(prog(lt, 0, 0.2));
+    const sx = lerp(-80, cx - r, q), sy = lerp(cy + 260, cy, q);
+    ctx.save(); ctx.shadowColor = C.green; ctx.shadowBlur = 40; ctx.fillStyle = C.green;
+    ctx.beginPath(); ctx.moveTo(sx + 26, sy); ctx.lineTo(sx - 18, sy - 18); ctx.lineTo(sx - 8, sy); ctx.lineTo(sx - 18, sy + 18); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  // glow
+  const gk = clamp(pFill + 0.3 * pOut) * (1 - pOff);
+  const gl = ctx.createRadialGradient(cx, cy, 50, cx, cy, 800);
+  gl.addColorStop(0, `rgba(30,215,96,${0.45 * gk})`); gl.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
-  if (pr > 0 && pr < 1) {
-    ctx.beginPath(); ctx.arc(W / 2, 960 + bob, 300 + pr * 420, 0, M.TAU);
-    ctx.strokeStyle = `rgba(30,215,96,${0.6 * (1 - pr)})`; ctx.lineWidth = 10; ctx.stroke();
-  }
-  if (LOGO) {
-    ctx.save(); ctx.translate(W / 2, 960 + bob + (1 - k) * 300); ctx.rotate(tilt * 0.15);
-    ctx.scale(s * Math.cos(tilt), s);
-    ctx.shadowColor = 'rgba(30,215,96,0.7)'; ctx.shadowBlur = 90;
-    ctx.drawImage(LOGO, -330, -330, 660, 660);
+  // 3-D pose: slow yaw/pitch wobble, float, and the final recede
+  const yaw = lerp(0, 0.55, p3d) + 0.12 * Math.sin(lt * 2.4) * p3d;
+  const pitch = lerp(0, -0.25, p3d);
+  const sc = (0.85 + 0.25 * p3d) * (1 - 0.85 * pOff);
+  const bob = Math.sin(lt * 3) * 18 * p3d;
+  ctx.save();
+  ctx.translate(cx, cy + bob - pOff * 200); ctx.scale(sc, sc);
+  // extrusion: stacked darker discs along the depth direction
+  const depth = 70 * p3d, dx = Math.sin(yaw) * depth, dy = -Math.sin(pitch) * depth;
+  const fx = Math.cos(yaw), fy = Math.cos(pitch);
+  for (let i = 18; i >= 1 && depth > 1; i--) {
+    const k = i / 18;
+    ctx.save(); ctx.translate(dx * k, dy * k); ctx.scale(fx, fy);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, M.TAU); ctx.fillStyle = `rgb(${Math.round(8 + 10 * (1 - k))},${Math.round(90 + 40 * (1 - k))},${Math.round(40 + 20 * (1 - k))})`; ctx.fill();
     ctx.restore();
   }
+  // face
+  ctx.save(); ctx.scale(fx, fy);
+  if (pFill > 0 && LOGO) {
+    ctx.save(); ctx.globalAlpha = pFill;
+    ctx.shadowColor = 'rgba(30,215,96,0.8)'; ctx.shadowBlur = 70 * (1 - p3d * 0.5);
+    ctx.drawImage(LOGO, -r, -r, 2 * r, 2 * r);
+    ctx.restore();
+    // specular sweep on the face
+    if (p3d > 0) {
+      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, M.TAU); ctx.clip();
+      const x = lerp(-r * 1.6, r * 1.6, prog(lt, 0.7, 1.4));
+      const g = ctx.createLinearGradient(x - 120, -r, x + 120, r);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(-r, -r, 2 * r, 2 * r); ctx.restore();
+    }
+  }
+  // outline draw-on (white, glowing), fades as the fill arrives
+  const oa = 1 - pFill * 0.9;
+  if (pOut > 0 && oa > 0.02) {
+    ctx.save(); ctx.globalAlpha = oa; ctx.strokeStyle = C.white; ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = 25;
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + pOut * M.TAU); ctx.stroke();
+    ARCS.forEach((a, i) => {
+      const q = clamp((pOut - i * 0.12) / 0.64);
+      if (q <= 0) return;
+      ctx.save(); ctx.lineWidth = a[4] * r * 0.9; ctx.setLineDash([2000 * q, 4000]);
+      logoPath(ctx, r, i); ctx.stroke(); ctx.restore();
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- 3. laptop list (perspective + DOF)
