@@ -163,9 +163,9 @@ function sGiov(ctx, t, IMG) {
   const AGES = [
     { l: 'U13', bg: C.yellow, fg: C.navy },
     { l: 'U15', bg: C.blue, fg: C.white },
-    { l: 'U17', s: 'SILVER', metal: ['#F5F6F8', '#A9AEB6', '#E3E5E9', '#80858D'], fg: C.navy },
-    { l: 'U17', s: 'GOLD', metal: ['#FFE9A6', '#D19A2A', '#F6D271', '#A5701A'], fg: C.navy },
-    { l: 'U19', bg: C.blue, fg: C.white },
+    { l: 'U17', s: 'SILVER', bg: C.yellow, fg: C.navy },
+    { l: 'U17', s: 'GOLD', bg: C.blue, fg: C.white },
+    { l: 'U19', bg: C.yellow, fg: C.navy },
   ];
   AGES.forEach((a, i) => {
     const t0 = GIOV_U0 + i * 0.32, k = sp(t, t0);
