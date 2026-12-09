@@ -8,17 +8,17 @@ const C = { black: '#08080A', green: '#1ED760', white: '#FFFFFF', grey: '#A7A7A7
 const UI = 'UI', HEAVY = 'Heavy';
 const sp = (t, t0, cfg = { stiffness: 340, damping: 17 }) => spring(t - t0, cfg);
 const U = (t) => t / 0.5;
-const CUT = { logo: 3.2, laptop: 5.1, emoji: 7.85, post: 10.65 };
+const CUT = { logo: 3.2, laptop: 4.9, emoji: 7.35, post: 9.7 };
 
 const HITS = [
   [U(3.2), 'logo', 'sub', { len: 1.2, gain: 0.35 }],
-  [U(5.1), 'laptop', 'whoosh', { len: 0.5, from: 180, to: 900, gain: 0.14 }],
-  [U(8.42), 'tu', 'thud', { gain: 0.22, pitch: 110, to: 45 }],
-  [U(10.65), 'phone', 'whoosh', { len: 0.5, from: 180, to: 900, gain: 0.14 }],
-  [U(11.4), 'tap comment', 'click', { gain: 0.14 }],
-  [U(12.5), 'typing', 'type', { n: 22, len: 1.8, gain: 0.08 }],
-  [U(14.5), 'send', 'click', { gain: 0.14 }],
-  [U(14.7), 'comment lands', 'pop', { pitch: 'C6', gain: 0.12 }],
+  [U(4.9), 'laptop', 'whoosh', { len: 0.5, from: 180, to: 900, gain: 0.14 }],
+  [U(8.23), 'tu', 'thud', { gain: 0.22, pitch: 110, to: 45 }],
+  [U(9.7), 'phone', 'whoosh', { len: 0.5, from: 180, to: 900, gain: 0.14 }],
+  [U(10.45), 'tap comment', 'click', { gain: 0.14 }],
+  [U(11.55), 'typing', 'type', { n: 22, len: 1.8, gain: 0.08 }],
+  [U(13.5), 'send', 'click', { gain: 0.14 }],
+  [U(13.75), 'comment lands', 'pop', { pitch: 'C6', gain: 0.12 }],
 ];
 
 // ---------------------------------------------------------------- 1. the user's clip
@@ -52,7 +52,7 @@ function sLogo(ctx, t) {
   const bob = Math.sin(lt * 2.2) * 26, tilt = Math.sin(lt * 1.6) * 0.35;
   const s = 0.55 + 0.45 * k + 0.03 * Math.sin(lt * 3);
   // pulse ring on "Spotify"
-  const pr = prog(t, 4.25, 5.0);
+  const pr = prog(t, 4.1, 4.85);
   const gl = ctx.createRadialGradient(W / 2, 960 + bob, 50, W / 2, 960 + bob, 700);
   gl.addColorStop(0, `rgba(30,215,96,${0.35 * k})`); gl.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
@@ -100,10 +100,10 @@ function makeStrip() {
 let PERS = null, MASK = null;
 function scrollY(t) {
   // three finger swipes, each decelerating, like the reference
-  const sw = [[5.1, 2200], [6.0, 2600], [6.9, 2400]];
+  const sw = [[4.9, 2200], [5.7, 2600], [6.5, 2400]];
   let y = 200;
   sw.forEach(([t0, d]) => { y += d * E.outQuint(prog(t, t0, t0 + 0.75)); });
-  return y + (t - 5.1) * 80;
+  return y + (t - 4.9) * 80;
 }
 function laptopFrame(t) {
   const c = PERS.getContext('2d');
@@ -147,12 +147,12 @@ function sLaptop(ctx, t) {
 // ---------------------------------------------------------------- 4. pointing emoji
 function sEmoji(ctx, t) {
   // the laptop keeps scrolling, darker, behind
-  ctx.save(); sLaptop(ctx, Math.min(t, 7.6) + (t - 7.85) * 0.15); ctx.restore();
+  ctx.save(); sLaptop(ctx, Math.min(t, 7.1) + Math.max(0, t - 7.35) * 0.15); ctx.restore();
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
-  const k = sp(t, 7.85, { stiffness: 260, damping: 14 });
-  const hit = t >= 8.42 ? Math.exp(-(t - 8.42) * 5) : 0;
-  const s = (0.3 + 0.7 * k) * (1 + 0.18 * hit) * (1 + 0.04 * Math.sin((t - 7.85) * 5));
-  ctx.save(); ctx.translate(W / 2, 980); ctx.scale(s, s); ctx.rotate(0.06 * Math.sin((t - 7.85) * 3));
+  const k = sp(t, 7.35, { stiffness: 260, damping: 14 });
+  const hit = t >= 8.23 ? Math.exp(-(t - 8.23) * 5) : 0;
+  const s = (0.3 + 0.7 * k) * (1 + 0.18 * hit) * (1 + 0.04 * Math.sin((t - 7.35) * 5));
+  ctx.save(); ctx.translate(W / 2, 980); ctx.scale(s, s); ctx.rotate(0.06 * Math.sin((t - 7.35) * 3));
   ctx.font = '520px "Noto Color Emoji"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 60;
   ctx.fillText('\u{1FAF5}', 0, 0);
@@ -192,10 +192,10 @@ function sPost(ctx, t, IMG) {
   icon(sy + sh * 0.75, () => { ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, -18); ctx.lineTo(10, 24); ctx.closePath(); ctx.stroke(); });
   text(ctx, '@measso.mex', sx + 40, sy + sh - 90, font(34, 800, UI), C.white, 'left');
   // tap on the comment icon
-  const tp = prog(t, 11.4, 12.0);
+  const tp = prog(t, 10.45, 11.05);
   if (tp > 0 && tp < 1) { ctx.beginPath(); ctx.arc(ax, cy0, 24 + tp * 60, 0, M.TAU); ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - tp)})`; ctx.lineWidth = 5; ctx.stroke(); }
   // comment sheet slides up
-  const sk = E.outQuint(prog(t, 11.6, 12.1));
+  const sk = E.outQuint(prog(t, 10.65, 11.15));
   if (sk > 0) {
     const shTop = sy + sh * lerp(1, 0.38, sk);
     rrect(ctx, sx, shTop, sw, sh, 36); ctx.fillStyle = '#1C1C1E'; ctx.fill();
@@ -207,7 +207,7 @@ function sPost(ctx, t, IMG) {
       ctx.fillStyle = '#3A3A3C'; rrect(ctx, sx + 110, y, 180, 18, 9); ctx.fill(); rrect(ctx, sx + 110, y + 30, 360 - i * 60, 18, 9); ctx.fill();
     }
     // the new comment lands at the top of the list
-    const ck = sp(t, 14.7);
+    const ck = sp(t, 13.75);
     if (ck > 0) {
       const y = shTop + 70;
       ctx.save(); ctx.globalAlpha = clamp(ck * 2);
@@ -219,19 +219,19 @@ function sPost(ctx, t, IMG) {
     }
     // input bar + keyboard
     const ib = sy + sh - (sk > 0 ? 0 : 0);
-    const kb = E.outQuint(prog(t, 12.25, 12.6)) * (1 - E.inCubic(prog(t, 14.55, 14.9)));
+    const kb = E.outQuint(prog(t, 11.3, 11.65)) * (1 - E.inCubic(prog(t, 13.6, 13.95)));
     const kbH = 520 * kb;
     const inY = sy + sh - kbH - 120;
     ctx.fillStyle = '#2C2C2E'; ctx.fillRect(sx, inY - 10, sw, 130);
     rrect(ctx, sx + 30, inY + 10, sw - 160, 90, 45); ctx.fillStyle = '#3A3A3C'; ctx.fill();
-    const n = Math.floor(clamp((t - 12.5) / 1.8) * [...SONG].length);
-    const typed = t < 14.6 ? [...SONG].slice(0, n).join('') : '';
+    const n = Math.floor(clamp((t - 11.55) / 1.8) * [...SONG].length);
+    const typed = t < 13.65 ? [...SONG].slice(0, n).join('') : '';
     text(ctx, typed, sx + 60, inY + 70, font(38, 600, UI), C.white, 'left');
-    if (t > 12.3 && t < 14.6 && Math.floor(t * 3) % 2 === 0) { const L = layout(ctx, typed, font(38, 600, UI), 0); ctx.fillStyle = C.green; ctx.fillRect(sx + 62 + L.width, inY + 34, 3, 44); }
-    ctx.beginPath(); ctx.arc(sx + sw - 70, inY + 55, 40, 0, M.TAU); ctx.fillStyle = n > 0 && t < 14.6 ? C.green : '#48484A'; ctx.fill();
+    if (t > 11.35 && t < 13.65 && Math.floor(t * 3) % 2 === 0) { const L = layout(ctx, typed, font(38, 600, UI), 0); ctx.fillStyle = C.green; ctx.fillRect(sx + 62 + L.width, inY + 34, 3, 44); }
+    ctx.beginPath(); ctx.arc(sx + sw - 70, inY + 55, 40, 0, M.TAU); ctx.fillStyle = n > 0 && t < 13.65 ? C.green : '#48484A'; ctx.fill();
     ctx.beginPath(); ctx.moveTo(sx + sw - 70, inY + 72); ctx.lineTo(sx + sw - 70, inY + 38); ctx.moveTo(sx + sw - 84, inY + 52); ctx.lineTo(sx + sw - 70, inY + 38); ctx.lineTo(sx + sw - 56, inY + 52);
     ctx.strokeStyle = C.black; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.stroke();
-    const tap2 = prog(t, 12.15, 12.6), tap3 = prog(t, 14.45, 14.95);
+    const tap2 = prog(t, 11.2, 11.65), tap3 = prog(t, 13.5, 14.0);
     [[tap2, sx + 200, inY + 55], [tap3, sx + sw - 70, inY + 55]].forEach(([p, x, y]) => { if (p > 0 && p < 1) { ctx.beginPath(); ctx.arc(x, y, 22 + p * 55, 0, M.TAU); ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - p)})`; ctx.lineWidth = 5; ctx.stroke(); } });
     if (kbH > 1) {
       const ky = sy + sh - kbH;
@@ -242,7 +242,7 @@ function sPost(ctx, t, IMG) {
         const off = (sw - cnt * kw) / 2;
         for (let i = 0; i < cnt; i++) {
           const kx = sx + off + i * kw + 4, kyy = ky + 30 + r * 120;
-          const lit = t > 12.5 && t < 14.4 && Math.floor(R() * 30) === Math.floor((t * 14) % 30);
+          const lit = t > 11.55 && t < 13.45 && Math.floor(R() * 30) === Math.floor((t * 14) % 30);
           rrect(ctx, kx, kyy, kw - 8, 100, 12); ctx.fillStyle = lit ? '#8E8E93' : '#4A4A4D'; ctx.fill();
         }
       });
