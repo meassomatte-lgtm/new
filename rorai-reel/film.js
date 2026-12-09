@@ -159,13 +159,30 @@ function sGiov(ctx, t, IMG) {
   rise(ctx, 'Il', 110, 330, font(72, 500, ITAL), C.white, t, 7.0);
   slam(ctx, 'SETTORE', 90, 500, fit(ctx, 'GIOVANILE', W - 180, 210), C.white, t, 7.05, { align: 'left' });
   slam(ctx, 'GIOVANILE', 90, 690, fit(ctx, 'GIOVANILE', W - 180, 210), C.yellow, t, 7.3, { align: 'left' });
-  ['U13', 'U14', 'U15', 'U17', 'U19'].forEach((n, i) => {
+  // U13, U15, U17 Silver, U17 Gold, U19 (metal finishes for the two U17 levels)
+  const AGES = [
+    { l: 'U13', bg: C.yellow, fg: C.navy },
+    { l: 'U15', bg: C.blue, fg: C.white },
+    { l: 'U17', s: 'SILVER', metal: ['#F5F6F8', '#A9AEB6', '#E3E5E9', '#80858D'], fg: C.navy },
+    { l: 'U17', s: 'GOLD', metal: ['#FFE9A6', '#D19A2A', '#F6D271', '#A5701A'], fg: C.navy },
+    { l: 'U19', bg: C.blue, fg: C.white },
+  ];
+  AGES.forEach((a, i) => {
     const t0 = GIOV_U0 + i * 0.32, k = sp(t, t0);
     if (k <= 0) return;
     const cx = 152 + i * 194, cy = 960;
     ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k);
-    ctx.beginPath(); ctx.arc(0, 0, 84, 0, M.TAU); ctx.fillStyle = i % 2 ? C.blue : C.yellow; ctx.fill();
-    text(ctx, n, 0, 20, font(56, 900, HEAVY), i % 2 ? C.white : C.navy, 'center');
+    ctx.beginPath(); ctx.arc(0, 0, 84, 0, M.TAU);
+    if (a.metal) {
+      const g = ctx.createLinearGradient(-84, -84, 84, 84);
+      g.addColorStop(0, a.metal[0]); g.addColorStop(0.4, a.metal[1]); g.addColorStop(0.6, a.metal[2]); g.addColorStop(1, a.metal[3]);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = a.bg;
+    ctx.fill();
+    if (a.s) {
+      text(ctx, a.l, 0, 4, font(50, 900, HEAVY), a.fg, 'center');
+      text(ctx, a.s, 0, 42, font(22, 800, UI), a.fg, 'center', 3);
+    } else text(ctx, a.l, 0, 20, font(56, 900, HEAVY), a.fg, 'center');
     ctx.restore();
   });
   rise(ctx, 'qui si cresce', W / 2, 1260, font(80, 500, ITAL), C.white, t, 10.85, { align: 'center' });
