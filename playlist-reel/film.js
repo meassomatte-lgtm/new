@@ -235,9 +235,13 @@ function sPost(ctx, t, IMG) {
   ctx.save(); rrect(ctx, sx, sy, sw, sh, r - b); ctx.clip();
   ctx.fillStyle = C.black; ctx.fillRect(sx, sy, sw, sh);
   // the post: the user's own clip (a still) as the video, header with handle
-  const still = IMG.v60;
-  if (still) cover(ctx, still, sx, sy, sw, sh, { fy: 0.4 });
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx, sy, sw, sh);
+  // the post preview: the frame where he faces the camera; it reframes into the visible top part
+  // of the screen as the comment sheet rises, so the face stays in view
+  const still = IMG.v79;
+  const skp = E.outQuint(prog(t, 10.65, 11.15));
+  const ph = lerp(sh, sh * 0.4, skp);
+  if (still) cover(ctx, still, sx, sy, sw, ph, { fy: lerp(0.4, 0.33, skp), zoom: lerp(1, 1.15, skp) });
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(sx, sy, sw, ph);
   // right-side action column: like, comment, share
   const ax = sx + sw - 70;
   const icon = (y, draw) => { ctx.save(); ctx.translate(ax, y); ctx.strokeStyle = C.white; ctx.fillStyle = C.white; ctx.lineWidth = 6; draw(); ctx.restore(); };
