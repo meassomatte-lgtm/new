@@ -85,7 +85,7 @@ export class Audio2 {
   /** Spinta del piede quando si salta. */
   push(P, k = 1) { this.hit('step', .55 * k, { rate: rnd(.82, .96), rv: .12 }, P); }
   /** Fruscio di braccia e maglia. */
-  whoosh(P, k = 1, r = 1) { if (!this.o.fx) return; this.noise(rnd(.10, .15), rnd(900, 1300) * r, .8, .10 * k * (P?.d ?? 1), { to: rnd(300, 480) * r, att: .03 }); }
+  whoosh(P, k = 1, r = 1) { if (!this.o.fx) return; this.noise(rnd(.10, .15), rnd(900, 1300) * r, .8, .34 * k * (P?.d ?? 1), { to: rnd(300, 480) * r, att: .03 }); }
   /** Palla contro il sostegno di ferro. */
   steel(P, v = 3) { const k = clamp(v / 7, .1, 1); this.hit('rim', .25 + .5 * k, { rate: rnd(.58, .70), lp: 1800 + 3000 * k, rv: .3 }, P); this.hit('bounce', .3 + .4 * k, { rate: rnd(.8, .95), lp: 2500, rv: .2 }, P); }
   /** Rilascio perfetto. */
@@ -94,6 +94,10 @@ export class Audio2 {
   whistle(k) { if (!this.hit('whistle', .55, { i: k ? 1 : 0, rate: rnd(.98, 1.02), rv: .4 })) this.tone(2950, .42, .06, 'sine', { att: .01 }); }
   buzzer(short) { this.dip(.3, 1.6); if (!this.hit('buzz', .75, { i: short ? 1 : 0, rate: 1, rv: .5 })) for (const f of [233, 236, 311]) this.tone(f, short ? .5 : 1.25, .13, 'sawtooth', { lp: 1800, att: .01 }); }
   dunk(P) { this.hit('rim', 1.15, { rate: .82, rv: .5 }, P); this.hit('board', 1.0, { rate: .80, rv: .5 }, P); this.hit('ring', .7, { rate: .8, rv: .5, at: .05 }, P); this.tone(66, .35, .55, 'sine', { to: .55 }); }
+  /** Grafica d'apertura: stemma che sbatte, scontro col fulmine, luci che si spengono. */
+  slam(k = 1) { this.tone(rnd(60, 68), .55, .75 * k, 'sine', { to: .45 }); this.noise(.28, 300, .5, .5 * k, { type: 'lowpass', to: 70 }); this.hit('board', .8 * k, { rate: rnd(.58, .66), rv: .5 }); this.hit('bounce', .7 * k, { rate: rnd(.5, .56), rv: .4 }); }
+  clash() { this.slam(1.1); this.hit('ring', .8, { rate: rnd(.5, .56), rv: .6 }); this.hit('rim', .9, { rate: rnd(.6, .68), rv: .6, at: .02 }); this.noise(.5, 5200, .6, .22, { to: 700, att: .004 }); this.noise(1.1, 1900, 2.2, .07, { to: 260, at: .06, att: .02 }); }
+  off() { this.tone(330, .85, .10, 'sawtooth', { to: .10, lp: 1100, att: .01 }); for (const a of [0, .09, .21]) this.hit('hand', .5, { rate: rnd(1.5, 1.8), rv: .4, at: a }); }
   boom() { this.tone(62, .9, .7, 'sine', { to: .5 }); this.noise(.7, 220, .5, .5, { type: 'lowpass', to: 60 }); this.noise(1.3, 1800, .4, .06, { att: .05 }); }
   tick() { this.tone(1100, .05, .05, 'square', { lp: 2500 }); }
   ui(go) { if (!this.x || !this.o.fx) return; if (go) this.hit('bounce', .5, { rate: 1.05, rv: .3 }); else this.hit('hand', .5, { rate: 1.25, rv: .15 }); }
