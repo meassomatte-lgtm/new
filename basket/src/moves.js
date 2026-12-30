@@ -17,7 +17,7 @@ export const MOVES = {
 export const SHOT = { rel: .58, min: .36, max: .84, jump: .27, fakeTap: .15, fakeD: .46, full: .75 };
 export const PASS_REL = .19, PASS_D = .44;
 /** Schiacciate: nome, quanto resti appeso al ferro, elevazione in piu' che serve. */
-export const DUNKS = { one: { name: 'Schiacciata a una mano', hang: .40, up: 0 }, two: { name: 'Schiacciata a due mani', hang: .72, up: 0 }, toma: { name: 'Tomahawk', hang: .46, up: .05 }, mill: { name: 'Mulinello', hang: .50, up: .12 }, rev: { name: 'Schiacciata rovesciata', hang: .55, up: .04 } };
+export const DUNKS = { one: { name: 'Schiacciata a una mano', hang: .56, up: 0 }, two: { name: 'Schiacciata a due mani', hang: .80, up: 0 }, toma: { name: 'Tomahawk', hang: .60, up: .05 }, mill: { name: 'Mulinello', hang: .60, up: .12 }, rev: { name: 'Schiacciata rovesciata', hang: .66, up: .04 } };
 /** Elevazione (m) che serve per schiacciare e quella che si ha: altezza, dote di schiacciatore, fiato. */
 export const dunkNeed = (h) => 3.26 - h * 1.30, dunkLift = (r, st = 1) => ((3.2 + 1.4 * r) * (.90 + .10 * st)) ** 2 / (2 * G);
 
@@ -77,10 +77,10 @@ export function ballLocal(p) {
       return from(a.b0, L3(lo, up, ss(t, tj * .7, a.rel + .03)), t, Math.max(.15, tj * .6));
     }
     if (m === 'dunk') {
-      const t = a.t, tj = a.tj, R = a.rel, D = R - tj, y = p.h, T0 = Math.max(.15, tj * .6), st = a.style || 'one', lo = [st === 'two' || st === 'rev' ? 0 : -.16, 1.02 * k, .32], up = [st === 'two' ? 0 : -.10, y * 1.30, st === 'rev' ? -.40 : .46];
+      const t = a.t, tj = a.tj, R = a.rel, D = R - tj, y = p.h, T0 = Math.max(.15, tj * .6), st = a.style || 'one', lo = [st === 'two' || st === 'rev' ? 0 : -.16, 1.02 * k, .32], up = [st === 'two' ? 0 : -.10, y * 1.30 - .13, st === 'rev' ? -.40 : .46], arc = (o) => { o[1] += .15 * Math.sin(Math.PI * clamp((t - R + .20) / .20, 0, 1) ** 2.2); return o; }; // sale sopra il ferro, poi va giu' di forza
       if (st === 'mill') { // giro completo del braccio: davanti, giu', dietro, sopra la testa
-        const f = lerp(.25, 5.05, ss(t, tj * .55, R - .02)), r = lerp(.52, .74, ss(f, 1.5, 4.2)) * k, c = [lerp(-.16, -.40, Math.sin(clamp((f - .25) / 4.8, 0, 1) * Math.PI)), y * .86 + r * -Math.sin(f), Math.cos(f) * r * .92 + .06]; return from(a.b0, L3(c, up, ss(t, R - .09, R)), t, T0); }
-      const back = st === 'two' ? [0, y * 1.24, -.06] : st === 'toma' ? [-.20, y * 1.10, -.34] : st === 'rev' ? [0, y * 1.12, .34] : [-.26, y * 1.22, -.10], q = L3(lo, back, ss(t, tj * .7, tj + D * .52)), u = ss(t, tj + D * (st === 'toma' ? .55 : .36), R), o = L3(q, up, u); if (st === 'toma') o[1] += .16 * Math.sin(Math.PI * u) * k; return from(a.b0, o, t, T0);
+        const f = lerp(.25, 5.05, ss(t, tj * .55, R - .02)), r = lerp(.52, .74, ss(f, 1.5, 4.2)) * k, c = [lerp(-.16, -.40, Math.sin(clamp((f - .25) / 4.8, 0, 1) * Math.PI)), y * .86 + r * -Math.sin(f), Math.cos(f) * r * .92 + .06]; return from(a.b0, arc(L3(c, up, ss(t, R - .11, R))), t, T0); }
+      const back = st === 'two' ? [0, y * 1.24, -.06] : st === 'toma' ? [-.20, y * 1.10, -.34] : st === 'rev' ? [0, y * 1.12, .34] : [-.26, y * 1.22, -.10], q = L3(lo, back, ss(t, tj * .7, tj + D * .52)), u = ss(t, tj + D * (st === 'toma' ? .55 : .36), R), o = L3(q, up, u); if (st === 'toma') o[1] += .16 * Math.sin(Math.PI * u) * k; return from(a.b0, arc(o), t, T0);
     }
     if (m === 'catch') return from(a.b0, [h * .14, 1.12 * k, .32], a.t, a.d);
     if (m === 'inb') return [0, (1.05 + .55 * ss(a.t, .3, .7)) * k, .34];

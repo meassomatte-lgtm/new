@@ -159,7 +159,7 @@ export class Arena {
   /** Colpo sul canestro dalla parte di z: k piega il ferro, h fa oscillare il tabellone. */
   rimHit(z, k, h) { const w = this.sway[(z ?? 0) < 0 ? 0 : 1]; w.av += k * 34; w.bv += h * 30; }
   swayStep(dt) {
-    dt = Math.min(dt, .033); this.sway.forEach((w, i) => { if (!w.a && !w.b && !w.av && !w.bv) return; for (let q = 0; q < 3; q++) { const h = dt / 3; w.av += (-w.a * 1150 - w.av * 8.5) * h; w.a = Math.max(-.05, Math.min(.24, w.a + w.av * h)); w.bv += (-w.b * 620 - w.bv * 6) * h; w.b += w.bv * h; } if (Math.abs(w.a) + Math.abs(w.b) + (Math.abs(w.av) + Math.abs(w.bv)) * .03 < 2e-4) w.a = w.b = w.av = w.bv = 0;
+    dt = Math.min(dt, .033); this.sway.forEach((w, i) => { const ld = w.ld || 0; if (!ld && !w.a && !w.b && !w.av && !w.bv) return; for (let q = 0; q < 3; q++) { const h = dt / 3; w.av += ((ld - w.a) * 1150 - w.av * (ld ? 13 : 8.5)) * h; w.a = Math.max(-.05, Math.min(.24, w.a + w.av * h)); w.bv += (-w.b * 620 - w.bv * 6) * h; w.b += w.bv * h; } if (Math.abs(w.a) + Math.abs(w.b) + (Math.abs(w.av) + Math.abs(w.bv)) * .03 < 2e-4) w.a = w.b = w.av = w.bv = 0;
       w.rg.rotation.x = -w.a; w.bk.rotation.x = -w.b; const n = this.nets[i], dy = -w.a * (13.10 - C.HOOP); for (let j = 0; j < n.N; j++) n.p[j][1] = n.q[j][1] = n.rest[j][1] + dy; n.on = Math.max(n.on, .3); });
   }
   netDraw(n) { const o = this._o ||= new THREE.Object3D(), a = this._a ||= new THREE.Vector3(), b = this._b ||= new THREE.Vector3(); n.E.forEach(([i, j], k) => { a.set(...n.p[i]); b.set(...n.p[j]); o.position.copy(a).add(b).multiplyScalar(.5); b.sub(a); const l = b.length(); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(Y, b.divideScalar(l)); o.updateMatrix(); n.im.setMatrixAt(k, o.matrix); }); n.im.instanceMatrix.needsUpdate = true; }

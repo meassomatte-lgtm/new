@@ -110,7 +110,8 @@ export class Sim {
       const front = this.opps(p).some(q => { const e = hyp(q.x - p.x, q.z - p.z), k = ((q.x - p.x) * ux + (q.z - p.z) * uz); return e < 1.5 && k > .25 && e * e - k * k < .30; });
       const need = dunkNeed(p.h), canDunk = !!this.dunkOk(p, cmd.spr) && (!front || (p === this.user ? cmd.spr : this.rnd() < p.r.dnk * .55)), style = canDunk && this.dunkStyle(p, front, vt);
       const u = [-ux, -uz], tk = Math.min(d - .05, canDunk ? lerp(1.55, 2.15, ss(sp, 4, 7)) : 1.85), P1 = [hp.x + u[0] * tk, hp.z + u[1] * tk]; if (behind) P1[1] = Math.min(p.z * dir, C.HOOP + .2) * dir;
-      const end = canDunk ? .50 : 1.0; const P2 = [hp.x + u[0] * end, hp.z + u[1] * end]; if (P2[1] * dir > C.HOOP + .12) P2[1] = dir * (C.HOOP + .12);
+      const end = canDunk ? .50 : 1.0; const lat = canDunk && style !== 'two' && style !== 'rev' ? .10 : 0, P2 = [hp.x + u[0] * (canDunk && lat ? .46 : end) - uz * lat * -1, hp.z + u[1] * (canDunk && lat ? .46 : end) - ux * lat]; // la mano, non il corpo, arriva al centro del ferro
+      if (P2[1] * dir > C.HOOP + .12) P2[1] = dir * (C.HOOP + .12);
       const tj = clamp(hyp(P1[0] - p.x, P1[1] - p.z) / Math.max(4.2, sp), .16, .60), vy = canDunk ? Math.sqrt(2 * G * (need + .10 + DUNKS[style].up)) : 3.45, side = p.x * dir > .15 ? 1 : p.x * dir < -.15 ? -1 : p.hand;
       p.act = { n: canDunk ? 'dunk' : 'layup', kind: 'fin', t: 0, tj, vy, rel: tj + (canDunk ? vy / G : .27), d: tj + 2 * vy / G + (canDunk ? .11 + DUNKS[style].hang : .12), side: canDunk ? -1 : side, style, b0, P0: [p.x, p.z], V0: [p.vx, p.vz], P1, P2 };
       p.st = Math.max(0, p.st - (canDunk ? .10 : .05)); return true;
@@ -166,7 +167,7 @@ export class Sim {
     const make = this.rnd() < clamp(pct, .01, .99); a.timing = tim; a.done = true;
     b.x = w[0]; b.y = w[1]; b.z = w[2]; b.holder = null; b.st = 'shot'; b.last = p.team; b.lastP = p;
     let v, made;
-    if (a.n === 'dunk') { b.x = 0; b.z = dir * C.HOOP; b.y = 3.34; if (make) { v = [0, -6.2, 0]; made = true; p.hang = DUNKS[a.style].hang; if (a.over !== undefined || c > .68) { const q = a.over !== undefined ? this.players[a.over] : this.nearest(p, this.opps(p)).p; if (q) this.emit('poster', { pid: p.id, on: q.id }); } } else { b.x = .20; b.y = 3.36; v = [(this.rnd() - .5) * 4, 2.6, -dir * (2.4 + this.rnd() * 2)]; made = false; } }
+    if (a.n === 'dunk') { b.y = clamp(w[1], 3.12, 3.40); if (make) { b.x = clamp(w[0], -.05, .05); b.z = dir * (C.HOOP + clamp(w[2] * dir - C.HOOP, -.05, .05)); v = [0, -6.2, 0]; made = true; p.hang = DUNKS[a.style].hang; if (a.over !== undefined || c > .68) { const q = a.over !== undefined ? this.players[a.over] : this.nearest(p, this.opps(p)).p; if (q) this.emit('poster', { pid: p.id, on: q.id }); } } else { b.x = clamp(w[0], -.12, .12); b.z = dir * (C.HOOP + clamp(w[2] * dir - C.HOOP, -.10, .06)); b.y = 3.30; v = [(this.rnd() - .5) * 4, 2.6, -dir * (2.4 + this.rnd() * 2)]; made = false; } }
     else {
       const d = hyp(w[0], w[2] - dir * C.HOOP), bank = a.n === 'layup' && Math.abs(w[0]) > .16 && w[2] * dir < C.HOOP + .1; const r = planShot(w, dir, make, this.rnd, { bank, th: a.n === 'layup' ? 1.12 : undefined, bad: clamp(Math.abs(e) * 5, 0, 1), air: tim[0] === 'v' && !make && this.rnd() < .22 }); v = r.v; made = r.made;
     }
