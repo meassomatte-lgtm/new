@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, HAIRS, BEARDS, FACES, SHOES, SKIN_TONES, HAIR_COLORS, EYE
 import { ROLES } from './game.js';
 import { SOUND } from './audio.js';
 const KEY = 'palasport', BAK = 'palasport-copia';
-export const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true, snd: { ...SOUND } } };
+export const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true, shake: true, snd: { ...SOUND } } };
 
 const ids = (L) => L.map(e => e.id), num = (a, b) => (v) => typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : undefined, int = (a, b) => (v) => Number.isInteger(v) && v >= a && v <= b ? v : undefined, one = (...L) => (v) => L.includes(v) ? v : undefined;
 const like = (d) => typeof d === 'boolean' ? (v) => typeof v === 'boolean' ? v : undefined : /^#/.test(d) ? (v) => /^#[0-9a-f]{6}$/i.test(v) ? v : undefined : typeof d === 'number' ? num(-1, 1) : (v) => typeof v === 'string' ? v : undefined;

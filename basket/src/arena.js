@@ -145,7 +145,8 @@ export class Arena {
       const g = new THREE.Group(), box = (w, h, d, y, z, m, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(0, y, z); b.rotation.x = rx; b.castShadow = true; g.add(b); return b; };
       box(1.15, .95, 2.1, .50, 17.55, this.pad); box(1.05, .12, 2.0, 1.03, 17.55, steel); const beam = (z0, y0, z1, y1, w) => box(w, w, Math.hypot(z1 - z0, y1 - y0), (y0 + y1) / 2, (z0 + z1) / 2, steel, -Math.atan2(y1 - y0, z1 - z0)); beam(17.3, 1.0, 14.1, 3.35, .24); beam(17.9, 1.0, 14.1, 3.75, .12); beam(14.15, 3.3, 13.2, 3.3, .2); beam(14.15, 3.72, 13.2, 3.72, .1); box(.5, .7, .06, 3.42, 13.2, steel);
       const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.83, 1.07), glass); bd.position.set(0, 3.435, C.BOARD); bd.rotation.y = Math.PI; bd.renderOrder = 3; g.add(bd); box(1.87, .05, .06, 2.905, 13.15, this.pad); for (const q of [-1, 1]) { const e = box(.022, 1.07, .03, 3.435, 13.15, this.boardLed); e.position.x = q * .925; } box(1.85, .022, .03, 3.98, 13.15, this.boardLed);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(C.RIM_R, .0095, 10, 40), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(0, C.RIM_Y, C.HOOP); rim.castShadow = true; g.add(rim); box(.12, .02, .16, 3.04, 13.05, rimM); box(.16, .14, .03, 3.0, 13.115, rimM);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(C.RIM_R, .0095, 10, 40), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(0, C.RIM_Y, C.HOOP); rim.castShadow = true; g.add(rim); const r1 = box(.12, .02, .16, 3.04, 13.05, rimM); box(.16, .14, .03, 3.0, 13.115, rimM);
+      { const rg = new THREE.Group(); rg.position.set(0, C.RIM_Y - .02, 13.10); g.add(rg); g.updateMatrixWorld(true); rg.attach(rim); rg.attach(r1); const bk = new THREE.Group(); bk.position.set(0, 3.4, 14.15); g.add(bk); bk.updateMatrixWorld(true); for (const m of [...g.children]) if (m !== bk && Math.abs(m.position.z - 13.15) < .13 && m.position.y > 2.8 && m.position.y < 4.05) bk.attach(m); this.sway ||= []; this.sway.push({ rg, bk, s, a: 0, av: 0, b: 0, bv: 0 }); } // ferro e tabellone hanno la loro molla
       const ck = new THREE.Mesh(new THREE.BoxGeometry(.78, .58, .22), [steel, steel, steel, steel, steel, new THREE.MeshBasicMaterial({ map: this.scT, color: new THREE.Color(1.7, 1.7, 1.7) })]); ck.position.set(0, 4.42, 13.55); g.add(ck); const ck2 = ck.clone(); ck2.rotation.y = Math.PI; ck2.position.z = 13.79; g.add(ck2); box(.06, .5, .06, 3.95, 13.6, steel);
       if (s < 0) g.rotation.y = Math.PI; this.root.add(g); this.nets.push(this.net(s));
     }
@@ -154,6 +155,12 @@ export class Arena {
     const N = 12, L = 7, p = [], q = [], z0 = s * C.HOOP, R = (l) => [.224, .205, .183, .163, .150, .143, .146][l], Yl = (l) => C.RIM_Y - .012 - l * .066; for (let l = 0; l < L; l++) for (let i = 0; i < N; i++) { const a = (i + (l % 2) * .5) / N * Math.PI * 2; const v = [Math.cos(a) * R(l), Yl(l), z0 + Math.sin(a) * R(l)]; p.push([...v]); q.push([...v]); }
     const E = []; for (let l = 0; l < L - 1; l++) for (let i = 0; i < N; i++) { const a = l * N + i, o = l % 2; E.push([a, (l + 1) * N + i], [a, (l + 1) * N + (i + (o ? 1 : -1) + N) % N]); } const rest = p.map(v => [...v]), len = E.map(([a, b]) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1], p[a][2] - p[b][2]));
     const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(.0042, .0042, 1, 5, 1, true), new THREE.MeshStandardMaterial({ color: '#f7f5ee', roughness: .9 }), E.length); im.frustumCulled = false; im.castShadow = true; this.root.add(im); const n = { p, q, E, rest, len, im, on: 1.2, s, N }; this.netDraw(n); return n;
+  }
+  /** Colpo sul canestro dalla parte di z: k piega il ferro, h fa oscillare il tabellone. */
+  rimHit(z, k, h) { const w = this.sway[(z ?? 0) < 0 ? 0 : 1]; w.av += k * 34; w.bv += h * 30; }
+  swayStep(dt) {
+    dt = Math.min(dt, .033); this.sway.forEach((w, i) => { if (!w.a && !w.b && !w.av && !w.bv) return; for (let q = 0; q < 3; q++) { const h = dt / 3; w.av += (-w.a * 1150 - w.av * 8.5) * h; w.a = Math.max(-.05, Math.min(.24, w.a + w.av * h)); w.bv += (-w.b * 620 - w.bv * 6) * h; w.b += w.bv * h; } if (Math.abs(w.a) + Math.abs(w.b) + (Math.abs(w.av) + Math.abs(w.bv)) * .03 < 2e-4) w.a = w.b = w.av = w.bv = 0;
+      w.rg.rotation.x = -w.a; w.bk.rotation.x = -w.b; const n = this.nets[i], dy = -w.a * (13.10 - C.HOOP); for (let j = 0; j < n.N; j++) n.p[j][1] = n.q[j][1] = n.rest[j][1] + dy; n.on = Math.max(n.on, .3); });
   }
   netDraw(n) { const o = this._o ||= new THREE.Object3D(), a = this._a ||= new THREE.Vector3(), b = this._b ||= new THREE.Vector3(); n.E.forEach(([i, j], k) => { a.set(...n.p[i]); b.set(...n.p[j]); o.position.copy(a).add(b).multiplyScalar(.5); b.sub(a); const l = b.length(); o.scale.set(1, l, 1); o.quaternion.setFromUnitVectors(Y, b.divideScalar(l)); o.updateMatrix(); n.im.setMatrixAt(k, o.matrix); }); n.im.instanceMatrix.needsUpdate = true; }
   netStep(n, dt, ball) {
@@ -208,7 +215,7 @@ export class Arena {
   update(dt, ball, focus) {
     this.t += dt; this.cu.uT.value = this.t; if ((this.holdE = (this.holdE || 0) - dt) < 0) this.excT = lerp(this.excT, .05, 1 - Math.exp(-dt * .9)); this.exc = lerp(this.exc, this.excT, 1 - Math.exp(-dt * (this.excT > this.exc ? 6 : 1.6))); this.cu.uE.value = this.exc; this.fu.uF.value = .35 + this.exc * 2.2;
     this.ledT.offset.x = (this.t * .012) % 1; this.r1T.offset.x = (this.t * .010) % 1; this.r2T.offset.x = (-this.t * .014) % 1; this.r3T.offset.x = (this.t * .02) % 1; this.adT.offset.x = (this.t * .02) % 1;
-    for (const n of this.nets) this.netStep(n, dt, ball);
+    this.swayStep(dt); for (const n of this.nets) this.netStep(n, dt, ball);
     this.pt -= dt; const pa = this.pu.uA.value = lerp(this.pu.uA.value, this.pt > 0 ? 1 : 0, 1 - Math.exp(-dt * (this.pt > 0 ? 9 : 5))); this.pu.uT.value += dt; this.sparks.visible = this.fire.visible = pa > .01; this.fill.intensity = .75 + pa * (.7 + .3 * Math.sin(this.t * 31));
     if (this.ct >= 0) { this.ct += dt; this.conf.visible = true; this.cu2.uT.value = this.ct; this.cu2.uA.value = 1; if (this.ct > 24) { this.ct = -1; this.conf.visible = false; } }
     this.led0 = (this.led0 || 0) - dt; this.boardLed.color.setRGB(...(this.led0 > 0 ? [5, .12, .06] : [.05, .008, .008]));

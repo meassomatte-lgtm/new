@@ -100,6 +100,8 @@ export class Animator {
     this.ch.root.position.set(p.x, p.y, p.z); this.ch.root.rotation.y = p.yaw; this.init = true; this.warp = p.warp || 0;
   }
 
+  /** Spinta ricevuta (verso e velocita' nel mondo): il busto cede e torna su. */
+  bump(dx, dz, v) { const y = this.ch.root.rotation.y, c = Math.cos(y), s = Math.sin(y), k = this.k, f = Math.min(v, 7) * .62; k.roll_ = (k.roll_ || 0) - (dx * c - dz * s) * f; k.pitch_ = (k.pitch_ || 0) + (dx * s + dz * c) * f; k.comp_ = (k.comp_ || 0) + f * .10; }
   resetFeet(p) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); for (const n of ['L', 'R']) { const f = this.foot[n], w = SIDE[n] * .14 * this.S; Object.assign(f, { x: p.x + c * w, z: p.z - s * w, y: 0, y_: 0, yaw: p.yaw + SIDE[n] * .14, pitch: 0, pitch_: 0, vx: 0, vz: 0, sw: false, idle: false, s: 0 }); } }
 
   /** Pianificatore dei passi: il piede d'appoggio resta fermo nel mondo, l'altro vola verso il prossimo appoggio. */
