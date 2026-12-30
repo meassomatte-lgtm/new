@@ -2,29 +2,29 @@
 import * as THREE from 'three';
 import { Gfx, LEVELS } from './gfx.js';
 import { Arena } from './arena.js';
-import { loadCharacters, Character, DEFAULT_LOOK, HAIRS } from './characters.js';
+import { loadCharacters, Character, HAIRS } from './characters.js';
 import { Animator } from './anim.js';
 import { loadLogos, teamById, kitOf, TEAMS } from './teams.js';
 import { Match } from './game.js';
 import { Input } from './input.js';
-import { Audio2, SOUND } from './audio.js';
+import { Audio2 } from './audio.js';
+import * as Save from './save.js';
 import { Hud } from './hud.js';
 import { Ui } from './ui.js';
 import { loadFonts } from './fonts.js';
 
-const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search), KEY = 'palasport';
-const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true, snd: { ...SOUND } } };
+const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search);
 
 class App {
   constructor() {
-    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = structuredClone(DEF); this.save = { me: { ...d.me, ...s.me, look: { ...d.me.look, ...s.me?.look } }, cfg: { ...d.cfg, ...s.cfg }, opt: { ...d.opt, ...s.opt, snd: { ...SOUND, ...s.opt?.snd } } }; this.opt = this.save.opt; this.input = new Input(); this.audio = new Audio2(this.opt.snd); this.audio.vol = this.opt.vol; this.audio.onTrack = () => this.ui?.track?.(); this.off = [0, 0]; this.state = 'boot';
+    this.save = Save.load(); this.opt = this.save.opt; this.input = new Input(); this.audio = new Audio2(this.opt.snd); this.audio.vol = this.opt.vol; this.audio.onTrack = () => this.ui?.track?.(); this.off = [0, 0]; this.state = 'boot';
   }
-  store() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch { } }
+  store() { Save.store(this.save); }
   level() { if (Q.get('q')) return Q.get('q'); const o = this.opt.quality; if (o !== 'auto') return o; if (this.auto) return this.auto; const mob = matchMedia('(pointer:coarse)').matches; let g = ''; try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'); g = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; c.getExtension('WEBGL_lose_context')?.loseContext(); } catch { } return this.auto = /swiftshader|llvmpipe|basic render/i.test(g) ? 'bassa' : mob ? 'media' : /intel/i.test(g) && !/arc/i.test(g) ? 'media' : 'alta'; }
   bar(k, t) { $('#loadb').style.width = Math.round(k * 100) + '%'; if (t) $('#loadt').textContent = t; }
   async boot() {
     if (!document.createElement('canvas').getContext('webgl2')) { this.bar(0, 'Questo browser non riesce a mostrare la grafica 3D. Aggiornalo o prova con Chrome, Edge o Safari recenti.'); return; }
-    this.hud = new Hud(this); this.ui = new Ui(this); await Promise.all([loadFonts(), loadLogos()]); this.bar(.12, 'Scaldano i giocatori…'); await loadCharacters(k => this.bar(.12 + k * .5)); this.bar(.64, 'Si accendono le luci…'); await tick(); await this.world(); this.bar(.8, 'Entra il pubblico…'); await this.demo(k => this.bar(.8 + k * .18)); this.bind(); this.ui.show('home'); this.state = 'menu'; this.last0 = performance.now(); this.r0 = 0; requestAnimationFrame(t => this.loop(t)); this.bar(1); setTimeout(() => { $('#load').classList.add('off'); window.READY = 1; }, 60); setTimeout(() => $('#load').hidden = true, 700);
+    this.hud = new Hud(this); this.ui = new Ui(this); await Promise.all([loadFonts(), loadLogos()]); this.bar(.12, 'Scaldano i giocatori…'); await loadCharacters(k => this.bar(.12 + k * .5)); this.bar(.64, 'Si accendono le luci…'); await tick(); await this.world(); this.bar(.8, 'Entra il pubblico…'); await this.demo(k => this.bar(.8 + k * .18)); this.bind(); this.ui.show('home'); this.state = 'menu'; Save.backup(this.save); this.last0 = performance.now(); this.r0 = 0; requestAnimationFrame(t => this.loop(t)); this.bar(1); setTimeout(() => { $('#load').classList.add('off'); window.READY = 1; }, 60); setTimeout(() => $('#load').hidden = true, 700);
   }
   async world() { this.gfx = new Gfx($('#c'), this.level()); this.arena = new Arena(this.gfx.scene, this.gfx.r, this.gfx.q); const c = this.save.cfg; this.arena.setTeams(teamById(c.home), teamById(c.away)); await this.arena.ready; }
   async demo(on) { const c = this.save.cfg; const m = new Match(this, { home: c.home, away: c.away, mode: 'quarti', qlen: 600, diff: 2, me: null, demo: true }); await m.load(on); this.match?.dispose(); this.match = m; for (let i = 0; i < 60 * 9; i++) m.sim.step(); m.cam.cut = true; }
@@ -52,7 +52,9 @@ class App {
   teamsChanged() { this.store(); const c = this.save.cfg; this.arena.setTeams(teamById(c.home), teamById(c.away)); if (this.pv) this.kitChanged(); this.stale = true; }
   randomLook() { const r = (n) => Math.random() * n | 0, k = this.save.me.look, tone = r(10), f = k.gender === 'f'; Object.assign(k, { tone, race: tone < 3 ? ['caucasian', 'asian', 'mix'][r(3)] : tone < 5 ? 'mix' : 'african', face: ['std', 'long', 'round', 'square'][r(4)], noseWide: Math.random() * 1.2 - .5, lips: Math.random() * .8, hair: HAIRS[r(HAIRS.length)].id, hairColor: r(6), beard: f ? 'no' : ['no', 'ombra', 'corta', 'piena'][r(4)], brows: r(4), eyes: r(6), glasses: r(5) ? 'no' : r(2) ? 'vista' : 'sport', headband: !r(3), build: Math.random() * 1.6 - .7 }); this.lookChanged(); }
   camCut() { if (this.match) { this.match.cam.cut = true; this.match.cam.yaw = null; } }
-  async cover(t, f) { const l = $('#load'); l.hidden = false; this.bar(0, t); await tick(); l.classList.remove('off'); await wait(30); this.busy = true; try { await f(); } finally { this.busy = false; this.last0 = performance.now(); } l.classList.add('off'); setTimeout(() => l.hidden = true, 520); }
+  async cover(t, f) { const l = $('#load'); l.hidden = false; this.bar(0, t); await tick(); l.classList.remove('off'); await wait(30); this.busy = true; let bad = null; try { await f(); } catch (e) { bad = e; console.error(e); } finally { this.busy = false; this.last0 = performance.now(); } if (bad) await this.rescue(); l.classList.add('off'); setTimeout(() => l.hidden = true, 520); }
+  /** Qualcosa non si e' caricato: si torna al menu, sempre. */
+  async rescue() { if (this.safe) { $('#loadt').textContent = 'Qualcosa non si è caricato. Ricarica la pagina per riprovare.'; throw new Error('ripristino fallito'); } this.safe = true; this.busy = true; try { this.hud.stop(); this.input.on = false; this.bar(.4, 'Qualcosa non si è caricato: torno al menu…'); await wait(900); await this.demo(k => this.bar(.4 + k * .6)); this.off = [0, 0]; this.state = 'menu'; this.ui.show('home'); } finally { this.busy = false; } this.safe = false; }
   async setQuality() { if (this.level() === this.gfx.level) return; await this.cover('Cambio la grafica…', async () => { if (this.pv) this.closeEditor(); this.match.dispose(); this.match = null; const o = $('#c'), n = o.cloneNode(); this.gfx.r.dispose(); this.gfx.r.forceContextLoss(); o.replaceWith(n); await this.world(); this.bar(.5); await this.demo(k => this.bar(.5 + k * .5)); this.setOff(); }); if (this.ui.cur) this.ui.show(this.ui.cur); }
 
   // ---------------------------------------------------------------- partita
