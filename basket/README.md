@@ -13,9 +13,16 @@ npx serve .        # poi /basket/
 - `src/teams.js`: le dieci squadre, con colori e nomi dei giocatori.
 - `tools/`: script che generano corpi e pubblico. Servono solo per rifare i file in `assets/`.
 
+## Audio
+
+- `assets/audio/fx.mp3` e `crowd.mp3` contengono tutti gli effetti in fila; `src/sounds.js` dice dove comincia e quanto dura ognuno, contando dal segnale di allineamento in testa al file.
+- `src/audio.js` ha tre canali (musica, tifo, effetti) più il volume generale. Per aggiungere un brano: metti l'mp3 in `assets/audio` e una riga in `TRACKS`, con inizio e fine del tratto da ripetere.
+
 ## Crediti
 
 - Corpi, capelli e vestiti di base: [MakeHuman](http://www.makehumancommunity.org/), CC0.
 - [three.js](https://threejs.org/), licenza MIT (`vendor/three.LICENSE`).
 - Caratteri Saira Condensed e Barlow, licenza SIL Open Font License 1.1.
 - Loghi delle squadre forniti dall'autore del progetto. Giocatori, scarpe e palazzetto sono di fantasia.
+- Musiche: strumentali originali generati con ElevenLabs Music.
+- Suoni di campo e pubblico: registrazioni vere da [Freesound](https://freesound.org/), tutte CC0, ritagliate e mescolate. Autori: guitarguy1985 ([54047](https://freesound.org/s/54047/)), shakaharu ([88499](https://freesound.org/s/88499/)), phmiller42 ([124996](https://freesound.org/s/124996/)), conradts ([190555](https://freesound.org/s/190555/), [190556](https://freesound.org/s/190556/), [190557](https://freesound.org/s/190557/)), SpliceSound ([218318](https://freesound.org/s/218318/)), Caboosey1186 ([218537](https://freesound.org/s/218537/)), reedhos ([244348](https://freesound.org/s/244348/)), OBXJohn ([262506](https://freesound.org/s/262506/)), noah0189 ([264499](https://freesound.org/s/264499/)), PerMagnusLindborg ([324247](https://freesound.org/s/324247/)), Adam_N ([324890](https://freesound.org/s/324890/)), jayfrosting ([333392](https://freesound.org/s/333392/)), _vk ([369419](https://freesound.org/s/369419/)), 13FPanska_Marval_Lukas ([379324](https://freesound.org/s/379324/)), TylerAM ([389658](https://freesound.org/s/389658/)), FoolBoyMedia ([397434](https://freesound.org/s/397434/), [397435](https://freesound.org/s/397435/)), jimmyfisher ([402662](https://freesound.org/s/402662/)), 1479009 ([411552](https://freesound.org/s/411552/)), phillyfan972 ([412161](https://freesound.org/s/412161/), [412162](https://freesound.org/s/412162/)), Douglas711 ([424297](https://freesound.org/s/424297/)), johnnyguitar01 ([424793](https://freesound.org/s/424793/)), TimDun ([442575](https://freesound.org/s/442575/)), toddcircle ([451641](https://freesound.org/s/451641/)), Kinoton ([461254](https://freesound.org/s/461254/), [506454](https://freesound.org/s/506454/)), Naïma ([510029](https://freesound.org/s/510029/)), Hann90 ([518048](https://freesound.org/s/518048/)), Rosa-Orenes256 ([538422](https://freesound.org/s/538422/)).

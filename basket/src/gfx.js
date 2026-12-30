@@ -28,6 +28,11 @@ export class Gfx {
   }
   size() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.px) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.comp) { this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.bloom.resolution?.set(w * pr / 2, h * pr / 2); } this.W = w * pr; this.H = h * pr; }
   render(arena, hide) { this.r.info.reset(); this.r.shadowMap.autoUpdate = true; if (arena) arena.reflect(this.cam, this.W, this.H, hide); if (this.comp) { this.rp.camera = this.cam; this.fin.uniforms.uT.value = (performance.now() % 1000) / 1000; this.comp.render(); } else this.r.render(this.scene, this.cam); }
-  /** Se il telefono fatica, abbassa la risoluzione a gradini. */
-  adapt(ms, dt) { this.ms = (this.ms ?? ms) * .95 + ms * .05; this.at = (this.at || 0) + dt; if (this.at < 2.5) return; this.at = 0; if (this.ms > 25 && this.scale > .55) { this.scale = Math.max(.55, this.scale - .12); this.size(); } else if (this.ms < 14 && this.scale < 1) { this.scale = Math.min(1, this.scale + .06); this.size(); } }
+  /** Tiene i 60 fotogrammi al secondo: se il dispositivo fatica abbassa la risoluzione, poi riprova a rialzarla con prudenza. */
+  adapt(ms, dt) {
+    const a = this.ad ||= { n: 0, t: 0, wait: 1, calm: 0, top: 1, tries: 0 }; if ((a.wait -= dt) > 0) return; a.n++; a.t += ms; if (a.t < 1400) return; const m = a.t / a.n, S = this.scale; a.n = a.t = 0;
+    const set = (v) => { this.scale = v; this.size(); a.wait = .4; a.calm = 0; };
+    if (m > 18.4 && S > .5) { if (a.up) { a.top = Math.min(a.top, S - .05); a.up = false; } if (a.m0 && m > a.m0 * .96 && ++a.tries >= 2) { a.tries = -99; a.wait = 1e9; set(Math.max(S, a.s0)); a.wait = 1e9; return; } if (!a.m0) a.s0 = S; a.m0 = m; set(Math.max(.5, S * Math.min(.93, Math.max(.76, Math.sqrt(16 / m))))); } // se abbassare non serve (schermo a 30 Hz, risparmio energetico) torna com'era
+    else if (m <= 18.4) { a.m0 = 0; a.tries = 0; a.calm += 1.4; a.up = false; if (S < a.top - .01 && a.calm > 11) { set(Math.min(a.top, S + .07)); a.up = true; } }
+  }
 }

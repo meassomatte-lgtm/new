@@ -7,17 +7,17 @@ import { Animator } from './anim.js';
 import { loadLogos, teamById, kitOf, TEAMS } from './teams.js';
 import { Match } from './game.js';
 import { Input } from './input.js';
-import { Audio2 } from './audio.js';
+import { Audio2, SOUND } from './audio.js';
 import { Hud } from './hud.js';
 import { Ui } from './ui.js';
 import { loadFonts } from './fonts.js';
 
 const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search), KEY = 'palasport';
-const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true } };
+const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true, snd: { ...SOUND } } };
 
 class App {
   constructor() {
-    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = structuredClone(DEF); this.save = { me: { ...d.me, ...s.me, look: { ...d.me.look, ...s.me?.look } }, cfg: { ...d.cfg, ...s.cfg }, opt: { ...d.opt, ...s.opt } }; this.opt = this.save.opt; this.input = new Input(); this.audio = new Audio2(); this.audio.vol = this.opt.vol; this.off = [0, 0]; this.state = 'boot';
+    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = structuredClone(DEF); this.save = { me: { ...d.me, ...s.me, look: { ...d.me.look, ...s.me?.look } }, cfg: { ...d.cfg, ...s.cfg }, opt: { ...d.opt, ...s.opt, snd: { ...SOUND, ...s.opt?.snd } } }; this.opt = this.save.opt; this.input = new Input(); this.audio = new Audio2(this.opt.snd); this.audio.vol = this.opt.vol; this.audio.onTrack = () => this.ui?.track?.(); this.off = [0, 0]; this.state = 'boot';
   }
   store() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch { } }
   level() { if (Q.get('q')) return Q.get('q'); const o = this.opt.quality; if (o !== 'auto') return o; if (this.auto) return this.auto; const mob = matchMedia('(pointer:coarse)').matches; let g = ''; try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'); g = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; c.getExtension('WEBGL_lose_context')?.loseContext(); } catch { } return this.auto = /swiftshader|llvmpipe|basic render/i.test(g) ? 'bassa' : mob ? 'media' : /intel/i.test(g) && !/arc/i.test(g) ? 'media' : 'alta'; }
@@ -66,9 +66,10 @@ class App {
 
   // ---------------------------------------------------------------- ciclo
   loop(t) {
-    requestAnimationFrame(x => this.loop(x)); if (this.busy || !this.match) return; const ms = Math.max(0, t - this.last0); this.last0 = t; const dt = Math.min(.1, Math.max(0, ms / 1000)); const I = this.input.read(); if (this.input.kind === 'pad' && this.state !== 'play') { if (I.hit.has('tiro')) document.activeElement?.click?.(); const y = I.y > .6 ? 1 : I.y < -.6 ? -1 : 0; if (y && y !== this.ny) this.nav(y); this.ny = y; }
+    requestAnimationFrame(x => this.loop(x)); this.audio.scene(this.state === 'play' || this.state === 'end' ? 'game' : this.state === 'pause' ? 'pause' : 'menu'); if (this.busy || !this.match) return; let ms = Math.max(0, t - this.last0); this.last0 = t; const raw = ms; if (Math.abs(ms - (this.ms ?? ms)) < 4) ms = this.ms = (this.ms ?? ms) + (ms - (this.ms ?? ms)) * .12; else this.ms = undefined; // toglie il tremolio dell'orologio del browser
+    const dt = Math.min(.1, Math.max(0, ms / 1000)); const I = this.input.read(); if (this.input.kind === 'pad' && this.state !== 'play') { if (I.hit.has('tiro')) document.activeElement?.click?.(); const y = I.y > .6 ? 1 : I.y < -.6 ? -1 : 0; if (y && y !== this.ny) this.nav(y); this.ny = y; }
     if (I.hit.has('pausa')) this.state === 'play' ? this.pause(true) : this.state === 'pause' ? this.pause(false) : 0;
-    if (this.turned()) return; this.frame(dt, I); if (ms < 200) { this.gfx.adapt(ms, dt); this.bench(ms, dt); }
+    if (this.turned()) return; if (raw < 200) { this.gfx.adapt(raw, dt); this.bench(raw, dt); } if (this.busy || !this.match) return; this.frame(dt, I);
   }
   frame(dt, I) { const m = this.match; if (this.pv) this.preview(dt); else m.update(dt, this.state === 'play' ? I : null); this.hud.update(dt); this.gfx.render(this.arena, this.hidden ||= []); }
   /** Con la grafica automatica, se nel menu il computer fatica si passa al livello sotto. */

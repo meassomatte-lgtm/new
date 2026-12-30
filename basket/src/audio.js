@@ -1,30 +1,93 @@
-// Suoni sintetizzati: nessun file, tutto in WebAudio.
+// Suoni: registrazioni vere (assets/audio) su quattro canali regolabili: musica, tifo, effetti, volume generale.
+// Se i file non arrivano, gli effetti principali vengono sintetizzati, cosi' il gioco non resta mai muto.
+import { FX, CROWD } from './sounds.js';
+const A = new URL('../assets/audio/', import.meta.url).href, clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a);
+/** a e b: inizio e fine (secondi, a tempo di battuta) del tratto che si ripete una volta prima del finale. */
+export const TRACKS = [{ id: 'luci-accese', name: 'Luci accese', a: 6.4, b: 57.6 }, { id: 'campetto', name: 'Campetto', a: 13.521, b: 54.085 }];
+export const SOUND = { music: true, game: true, crowd: true, fx: true, mv: .6, cv: .6, fv: 1 };
+const HERE = { d: 1, pan: 0 };
+
 export class Audio2 {
-  constructor() { this.vol = .8; this.x = null; }
-  start() { if (this.x) { this.x.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { const x = this.x = new C(); this.out = x.createGain(); this.out.gain.value = this.vol; const c = x.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 5; this.out.connect(c); c.connect(x.destination); this.fx = x.createGain(); this.fx.connect(this.out); // riverbero del palazzetto
-      const n = x.sampleRate * 1.9 | 0, ir = x.createBuffer(2, n, x.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); } this.rv = x.createConvolver(); this.rv.buffer = ir; const g = x.createGain(); g.gain.value = .22; this.rv.connect(g); g.connect(this.out); this.fx.connect(this.rv);
-      const m = x.sampleRate * 3 | 0; this.nb = x.createBuffer(1, m, x.sampleRate); const d = this.nb.getChannelData(0); for (let i = 0; i < m; i++) d[i] = Math.random() * 2 - 1; this.crowd(); } catch { this.x = null; } }
+  constructor(opt = {}, ctx) { this.o = { ...SOUND, ...opt }; this.vol = .8; this.x = null; this.cx = ctx; this.last = {}; this.mode = 'menu'; this.tr = -1; this.exc = 0; }
+  // ---------------------------------------------------------------- avvio e canali
+  start() {
+    if (this.x) { if (this.x.state !== 'running' && !document.hidden) this.x.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C && !this.cx) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { }
+    try {
+      const x = this.x = this.cx || new C({ latencyHint: 'interactive' }), G = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; };
+      const lim = x.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = .003; lim.release.value = .16; lim.connect(x.destination);
+      this.out = G(this.vol, lim); this.bus = { music: G(0, this.out), crowd: G(0, this.out), fx: G(0, this.out) }; this.duck = G(1, this.bus.music); this.ml = x.createBiquadFilter(); this.ml.type = 'lowpass'; this.ml.frequency.value = 20000; this.ml.Q.value = .4; this.ml.connect(this.duck);
+      this.rv = x.createConvolver(); this.rv.buffer = this.hall(); this.rv.connect(G(1, this.bus.fx)); this.rc = x.createConvolver(); this.rc.buffer = this.rv.buffer; this.rc.connect(G(.5, this.bus.crowd));
+      const n = x.sampleRate * 2 | 0; this.nb = x.createBuffer(1, n, x.sampleRate); const d = this.nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      this.apply(); if (!this.cx) document.addEventListener('visibilitychange', () => document.hidden ? x.suspend?.() : x.resume?.()); this.ready = Promise.all([this.file('fx.mp3').then(b => this.fxb = b && this.sync(b)), this.file('crowd.mp3').then(b => { if (this.crb = b && this.sync(b)) this.bed(); })]); if (!this.cx) this.radio();
+    } catch (e) { console.warn('Audio non disponibile', e); this.x = null; }
+  }
+  /** Coda di un palazzetto: prime riflessioni sparse, poi un riverbero che perde prima gli acuti. */
+  hall() {
+    const x = this.x, sr = x.sampleRate, n = sr * 2.1 | 0, B = x.createBuffer(2, n, sr); for (let k = 0; k < 2; k++) { const d = B.getChannelData(k); let lo = 0, a = 1; for (let i = 0; i < n; i++) { const t = i / sr; a = .62 * Math.exp(-t * 2.2) + .03; lo += a * ((Math.random() * 2 - 1) - lo); d[i] = lo * Math.exp(-t * 3.3) * clamp(t / .03, 0, 1) * .55; } for (let r = 0; r < 16; r++) { const i = (.011 + Math.random() * .085) * sr | 0; d[i] += (Math.random() < .5 ? -1 : 1) * .55 * Math.exp(-i / sr * 16); } let e = 0; for (let i = 0; i < n; i++) e += d[i] * d[i]; e = 1 / Math.sqrt(e); for (let i = 0; i < n; i++) d[i] *= e; } return B;
+  }
+  async file(n) { try { const r = await fetch(A + n); if (!r.ok) throw new Error(n + ' ' + r.status); const b = await r.arrayBuffer(); return await new Promise((ok, ko) => { const p = this.x.decodeAudioData(b, ok, ko); p?.catch?.(ko); }); } catch (e) { console.warn('Suono non caricato', n, e); return null; } }
+  /** I decoder mp3 aggiungono ritardi diversi: il segnale in testa al file dice dove comincia davvero. */
+  sync(b) { const d = b.getChannelData(0), n = Math.min(d.length, b.sampleRate * .32 | 0); let m = 0, i = 0; for (let k = 0; k < n; k++) m = Math.max(m, Math.abs(d[k])); while (i < n && Math.abs(d[i]) < m * .4) i++; b.t0 = m > .1 ? i / b.sampleRate : .15; return b; }
+  set(k, v) { this.o[k] = v; this.apply(); if (k === 'music' || k === 'game') this.radio(); }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.setTargetAtTime(v, this.x.currentTime, .05); }
-  crowd() { const x = this.x, B = x.createBuffer(2, x.sampleRate * 7 | 0, x.sampleRate); // brusio: voci (rumore filtrato) sovrapposte
-    for (let k = 0; k < 2; k++) { const d = B.getChannelData(k); for (let v = 0; v < 70; v++) { const s = Math.random() * d.length | 0, l = x.sampleRate * (.15 + Math.random() * .7) | 0, f = 140 + Math.random() * 420, a = .010 + Math.random() * .018; let y = 0, p = Math.random() * 6; for (let i = 0; i < l; i++) { const e = Math.sin(Math.PI * i / l); y += .12 * ((Math.random() * 2 - 1) - y); p += 6.283 * f * (1 + .06 * Math.sin(i * .0009)) / x.sampleRate; d[(s + i) % d.length] += e * a * (Math.sin(p) + .5 * Math.sin(p * 2.02) + y * 3.4); } } }
-    const mk = (f, q, g0) => { const s = x.createBufferSource(); s.buffer = B; s.loop = true; const f1 = x.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = f; f1.Q.value = q; const g = x.createGain(); g.gain.value = g0; s.connect(f1); f1.connect(g); g.connect(this.out); s.start(0, Math.random() * 5); return [g, f1, s]; }; this.c1 = mk(420, .5, .9); this.c2 = mk(1300, .6, 0); const s = x.createBufferSource(); s.buffer = this.nb; s.loop = true; const f = x.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = .55; const g = x.createGain(); g.gain.value = .012; s.connect(f); f.connect(g); g.connect(this.out); s.start(); this.c3 = [g, f, s]; }
-  mood(k) { if (!this.x) return; const t = this.x.currentTime; this.c1[0].gain.setTargetAtTime(.75 + k * .8, t, .4); this.c3[0].gain.setTargetAtTime(.010 + k * .05, t, .35); }
-  cheer(k = 1, long = 1.6) { if (!this.x) return; const t = this.x.currentTime, g = this.c3[0].gain, h = this.c2[0].gain; g.cancelScheduledValues(t); g.setTargetAtTime(.05 + .17 * k, t, .09); g.setTargetAtTime(.014, t + long * (.5 + k * .5), .7); h.cancelScheduledValues(t); h.setTargetAtTime(1.5 * k, t, .10); h.setTargetAtTime(0, t + long, .5); this.c3[1].frequency.setTargetAtTime(1500, t, .1); this.c3[1].frequency.setTargetAtTime(1000, t + long, .6); }
-  ooh() { if (!this.x) return; for (let i = 0; i < 9; i++) this.tone(170 + Math.random() * 130, .9 + Math.random() * .3, .010, 'sawtooth', { to: .72, lp: 700, at: Math.random() * .08, att: .12 }); }
-  noise(dur, freq, q, g, o = {}) { const x = this.x; if (!x) return; const t = x.currentTime + (o.at || 0), s = x.createBufferSource(); s.buffer = this.nb; const f = x.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(freq, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + dur); f.Q.value = q; const a = x.createGain(); a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + (o.att || .004)); a.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(a); a.connect(this.fx); s.start(t, Math.random() * 2, dur + .05); }
-  tone(f, dur, g, type = 'sine', o = {}) { const x = this.x; if (!x) return; const t = x.currentTime + (o.at || 0), s = x.createOscillator(); s.type = type; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(f * o.to, t + dur * (o.k || 1)); const a = x.createGain(); a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + (o.att || .003)); a.gain.exponentialRampToValueAtTime(.0001, t + dur); let n = s; if (o.lp) { const l = x.createBiquadFilter(); l.frequency.value = o.lp; s.connect(l); n = l; } n.connect(a); a.connect(this.fx); s.start(t); s.stop(t + dur + .05); }
-  bounce(v = 5, d = 1) { const g = Math.min(1, v / 7) * d; this.tone(118, .11, .55 * g, 'sine', { to: .5 }); this.noise(.035, 900, .8, .32 * g); this.tone(340, .035, .10 * g, 'triangle'); }
-  hand(d = 1) { this.noise(.04, 1500, .7, .07 * d); }
-  rim(v = 3) { const g = Math.min(1, v / 6); for (const [f, a] of [[412, .16], [673, .10], [1130, .07], [1790, .04]]) this.tone(f * (1 + Math.random() * .01), .35 + Math.random() * .2, a * g, 'sine'); this.noise(.05, 2200, 1, .10 * g); }
-  board(v = 4) { const g = Math.min(1, v / 7); this.tone(150, .14, .42 * g, 'sine', { to: .7 }); this.noise(.06, 600, .7, .25 * g); }
-  swish(clean) { this.noise(.26, 4200, .9, clean ? .30 : .20, { to: 1500, att: .03 }); this.noise(.12, 7000, .7, clean ? .12 : .07, { at: .03, att: .02 }); }
-  squeak() { const f = 1700 + Math.random() * 1300; this.tone(f, .07 + Math.random() * .08, .022, 'triangle', { to: 1.18 + Math.random() * .3, att: .012 }); }
-  step(d = 1) { this.noise(.045, 260, .8, .05 * d); }
-  whistle() { const x = this.x; if (!x) return; for (const [f, g] of [[2900, .05], [3120, .05]]) { this.tone(f, .42, g, 'sine', { att: .01 }); } this.noise(.42, 3000, 6, .05, { att: .01 }); this.tone(3010, .20, .05, 'square', { lp: 4000 }); }
-  buzzer(short) { for (const f of [233, 236, 311]) this.tone(f, short ? .5 : 1.25, .13, 'sawtooth', { lp: 1800, att: .01 }); }
+  apply() { if (!this.x) return; const t = this.x.currentTime, o = this.o, S = (g, v, k = .12) => g.gain.setTargetAtTime(v, t, k), play = this.mode !== 'menu'; S(this.bus.music, o.music && (o.game || !play) ? o.mv * (this.mode === 'game' ? .42 : 1) : 0, .35); S(this.bus.crowd, o.crowd ? o.cv * (this.mode === 'menu' ? .32 : this.mode === 'pause' ? .4 : 1) : 0, .3); S(this.bus.fx, o.fx ? o.fv : 0); this.ml.frequency.setTargetAtTime(this.mode === 'pause' ? 700 : 20000, t, .12); }
+  /** Dove siamo: 'menu', 'game' oppure 'pause'. */
+  scene(m) { if (m === this.mode) return; const g = this.mode; this.mode = m; if (!this.x) return; this.apply(); this.radio(); if (m === 'menu' || g === 'menu') { this.mood(.1); this.defend(false); } }
+
+  // ---------------------------------------------------------------- musica: brani a rotazione
+  wants() { return this.o.music && (this.mode === 'menu' || this.o.game); }
+  radio() { if (!this.x || this.cx) return; clearTimeout(this.rt); if (!this.wants()) { this.rt = setTimeout(() => { if (!this.wants()) this.halt(0); }, 1500); return; } if (!this.cur && !this.busy) this.next(); }
+  halt(f = .6) { const c = this.cur; clearTimeout(this.nt); this.cur = null; if (!c) return; const t = this.x.currentTime; c.g.gain.cancelScheduledValues(t); c.g.gain.setTargetAtTime(0, t, f / 3 + .01); try { c.s.stop(t + f + .1); } catch { } }
+  async next() {
+    if (!this.x || this.busy) return; this.busy = true; if (this.tr < 0) this.tr = Math.random() * TRACKS.length | 0; else this.tr = (this.tr + 1) % TRACKS.length; const T = TRACKS[this.tr], b = await this.file(T.id + '.mp3'); this.busy = false; if (!b) { if (!this.bad) { this.bad = 1; this.next(); } return; } this.bad = 0; if (!this.wants()) return;
+    const x = this.x, s = x.createBufferSource(), g = x.createGain(), t = x.currentTime + .05; this.halt(1.2); s.buffer = b; s.loop = true; s.loopStart = T.a; s.loopEnd = Math.min(T.b, b.duration); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(1, t + .25); s.connect(g); g.connect(this.ml); s.start(t); const c = this.cur = { s, g, T }; this.onTrack?.(T);
+    // primo giro, ripetizione del tratto centrale, finale; poi tocca al prossimo brano
+    const arm = () => { if (this.cur !== c) return; const p = x.currentTime - t; if (p > T.b + .5) { s.loop = false; const end = T.b + (T.b - T.a) + 1.4 - p; this.nt = setTimeout(() => { if (this.cur === c) { x.state === 'running' ? this.next() : arm(); } }, Math.max(.3, end) * 1000); } else this.nt = setTimeout(arm, 700); }; arm();
+  }
+  dip(k = .45, d = 1.1) { if (!this.x) return; const t = this.x.currentTime, g = this.duck.gain; g.cancelScheduledValues(t); g.setTargetAtTime(k, t, .05); g.setTargetAtTime(1, t + d, .5); }
+
+  // ---------------------------------------------------------------- pubblico
+  loop(n, to) { const x = this.x, [o, d] = CROWD[n][0], s = x.createBufferSource(), g = x.createGain(); s.buffer = this.crb; s.loop = true; s.loopStart = this.crb.t0 + o; s.loopEnd = s.loopStart + d; g.gain.value = 0; s.connect(g); g.connect(to); s.start(0, s.loopStart + Math.random() * d * .9); return g; }
+  bed() { this.L = { bed: this.loop('bed', this.bus.crowd), hot: this.loop('hot', this.bus.crowd), claps: this.loop('claps', this.bus.crowd) }; this.mood(this.exc); }
+  mood(k) { this.exc = k; if (!this.L) return; const t = this.x.currentTime; if (t - (this.tm || -1) < .15 && !this.cx) return; this.tm = t; this.L.bed.gain.setTargetAtTime(.42 + k * .22, t, .5); this.L.hot.gain.setTargetAtTime(.02 + .42 * Math.pow(clamp(k, 0, 1), 1.5), t, k > (this.k0 || 0) ? .22 : 1.1); this.k0 = k; }
+  /** Applausi ritmati quando la squadra di casa difende. */
+  defend(on) { if (!this.L || on === this.df) return; this.df = on; this.L.claps.gain.setTargetAtTime(on ? .26 : 0, this.x.currentTime, on ? .5 : .35); }
+  say(n, g, o = {}) { if (!this.crb || !this.o.crowd) return; const x = this.x, [a, d] = CROWD[n][0], t = x.currentTime + (o.at || 0), s = x.createBufferSource(), v = x.createGain(), r = o.rate || rnd(.95, 1.05); s.buffer = this.crb; s.playbackRate.value = r; v.gain.value = g; const D = Math.min(d, o.d || d); if (D < d) v.gain.setTargetAtTime(0, t + D / r - .9, .3); s.connect(v); v.connect(this.bus.crowd); v.connect(this.rc); s.start(t, this.crb.t0 + a, D); }
+  any(L) { let n; do n = L[Math.random() * L.length | 0]; while (L.length > 1 && n === this.last[L[0]]); return this.last[L[0]] = n; }
+  /** k 0..1: quanto esulta il pubblico di casa. */
+  cheer(k = 1, long = 1.6) { if (!this.x) return; if (k > .8) { this.say(this.any(['cheer3', 'cheer4']), .95 * k); this.say(this.any(['cheer1', 'cheer2']), .7 * k, { at: .06 }); this.dip(.4, 1 + long * .5); } else this.say(this.any(['cheer1', 'cheer2', 'cheer4']), .18 + .8 * k, { d: 2.2 + long * 1.6 }); if (long > 3) for (let i = 1; i < long / 2.4; i++) this.say(this.any(['cheer3', 'cheer4']), .8 * k, { at: i * 2.6 }); }
+  ooh(k = 1) { if (this.x) this.say(this.any(['ooh1', 'ooh2']), .75 * k); }
+  aww(k = 1) { if (this.x) this.say('aww', .8 * k); }
+  boo(k = 1) { if (this.x) this.say('boo', .5 * k); }
+
+  // ---------------------------------------------------------------- effetti
+  /** Suona una variante a caso del gruppo n, mai la stessa due volte di fila. P: vicinanza e lato rispetto alla telecamera. */
+  hit(n, g, o = {}, P = HERE) {
+    if (!this.fxb) return false; if (!this.o.fx) return true; const x = this.x, V = FX[n]; let i; if (o.i !== undefined) i = o.i; else do i = Math.random() * V.length | 0; while (V.length > 1 && i === this.last[n]); this.last[n] = i;
+    const [a, d] = V[i], t = x.currentTime + (o.at || 0), s = x.createBufferSource(), v = x.createGain(), far = 1 - P.d; let e = s; s.buffer = this.fxb; s.playbackRate.value = o.rate || rnd(.96, 1.04); const lp = Math.min(o.lp || 20000, far > .25 ? 16000 - far * 13000 : 20000); if (lp < 18000) { const f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = .3; e.connect(f); e = f; }
+    v.gain.value = g * P.d; e.connect(v); let w = v; if (P.pan && x.createStereoPanner) { w = x.createStereoPanner(); w.pan.value = P.pan * .75; v.connect(w); } w.connect(this.bus.fx); const r = x.createGain(); r.gain.value = (o.rv ?? .22) * (1 + far * 1.4); w.connect(r); r.connect(this.rv); s.start(t, this.fxb.t0 + a, d + .02); return true;
+  }
+  /** v: velocita' verticale della palla. Un palleggio basso e' sordo e leggero, uno forte e' secco e risuona. */
+  bounce(v = 5, P) { const k = clamp(v / 7, 0, 1.15); if (this.hit('bounce', .22 + 1.0 * Math.pow(k, 1.35), { rate: rnd(.97, 1.03) * (1.05 - k * .06), lp: 1500 + 15000 * k * k, rv: .10 + .22 * k }, P)) return; const g = Math.min(1, k) * (P?.d ?? 1); this.tone(118, .11, .5 * g, 'sine', { to: .5 }); this.noise(.035, 900, .8, .3 * g); }
+  hand(P, k = 1) { if (!this.hit('hand', .6 * k, { rv: .10 }, P)) this.noise(.04, 1500, .7, .07); }
+  pass(P) { if (!this.hit('pass', .6, { rv: .12 }, P)) this.noise(.04, 1200, .7, .07); }
+  /** Ferro: ogni urto pesa quanto la palla e' veloce; quelli forti fanno anche cantare il metallo. */
+  rim(v = 3, P) { const t = this.x?.currentTime || 0, k = clamp(v / 6, 0, 1), again = t - (this.tr0 || -9) < .16; this.tr0 = t; if (this.hit('rim', (.30 + 1.0 * k) * (again ? .6 : 1), { rate: rnd(.94, 1.07) * (again ? 1.06 : 1), lp: 5000 + 14000 * k, rv: .34 }, P)) { if (k > .3) this.hit('ring', .15 + .45 * k, { rate: rnd(.95, 1.05), rv: .4 }, P); return; } for (const [f, a] of [[412, .16], [673, .10], [1130, .07], [1790, .04]]) this.tone(f, .35, a * k, 'sine'); this.noise(.05, 2200, 1, .10 * k); }
+  board(v = 4, P) { const k = clamp(v / 7, 0, 1); if (this.hit('board', .32 + .95 * k, { rate: rnd(.95, 1.04), lp: 4000 + 14000 * k, rv: .34 }, P)) return; this.tone(150, .14, .42 * k, 'sine', { to: .7 }); this.noise(.06, 600, .7, .25 * k); }
+  swish(clean, P) { if (this.hit('swish', clean ? 1.7 : 1.1, { rate: rnd(.95, 1.08), rv: clean ? .30 : .22 }, P)) return; this.noise(.26, 4200, .9, clean ? .3 : .2, { to: 1500, att: .03 }); }
+  squeak(P, k = 1) { const t = this.x?.currentTime || 0; if (t - (this.sq || -9) < .09) return; this.sq = t; this.hit('squeak', .55 * k, { rate: rnd(.88, 1.16), rv: .30 }, P); }
+  step(P, k = 1) { const t = this.x?.currentTime || 0; if (t - (this.st || -9) < .03) return; this.st = t; this.hit('step', .40 * k, { rate: rnd(.9, 1.1), rv: .10 }, P); }
+  land(P) { this.hit('step', .8, { rate: rnd(.72, .8), rv: .2 }, P); }
+  whistle(k) { if (!this.hit('whistle', .55, { i: k ? 1 : 0, rate: rnd(.98, 1.02), rv: .4 })) this.tone(2950, .42, .06, 'sine', { att: .01 }); }
+  buzzer(short) { this.dip(.3, 1.6); if (!this.hit('buzz', .75, { i: short ? 1 : 0, rate: 1, rv: .5 })) for (const f of [233, 236, 311]) this.tone(f, short ? .5 : 1.25, .13, 'sawtooth', { lp: 1800, att: .01 }); }
+  dunk(P) { this.hit('rim', 1.15, { rate: .82, rv: .5 }, P); this.hit('board', 1.0, { rate: .80, rv: .5 }, P); this.hit('ring', .7, { rate: .8, rv: .5, at: .05 }, P); this.tone(66, .35, .55, 'sine', { to: .55 }); }
   boom() { this.tone(62, .9, .7, 'sine', { to: .5 }); this.noise(.7, 220, .5, .5, { type: 'lowpass', to: 60 }); this.noise(1.3, 1800, .4, .06, { att: .05 }); }
   tick() { this.tone(1100, .05, .05, 'square', { lp: 2500 }); }
-  ui(k) { this.tone(k ? 660 : 440, .07, .05, 'triangle'); }
-  claps() { for (const [at, g] of [[0, 1], [.36, 1], [.72, .8], [.90, .8], [1.08, 1]]) { this.tone(80, .16, .20 * g, 'sine', { to: .6, at }); for (let i = 0; i < 4; i++) this.noise(.05, 1300 + Math.random() * 700, 1.2, .045 * g, { at: at + Math.random() * .03 }); } }
-  organ(n) { const S = [[392, 523, 659], [440, 587, 698], [523, 659, 784]][n % 3]; S.forEach((f, i) => { this.tone(f, .22, .05, 'square', { lp: 2200, at: i * .16, att: .01 }); this.tone(f / 2, .22, .05, 'triangle', { at: i * .16, att: .01 }); }); this.tone(S[2] * 1.335, .6, .05, 'square', { lp: 2200, at: .5, att: .01 }); }
+  ui(go) { if (!this.x || !this.o.fx) return; if (go) this.hit('bounce', .5, { rate: 1.05, rv: .3 }); else this.hit('hand', .5, { rate: 1.25, rv: .15 }); }
+  organ(n) { if (!this.x || !this.o.crowd) return; const S = [[392, 523, 659], [440, 587, 698], [523, 659, 784]][n % 3], q = { to2: this.rc }; S.forEach((f, i) => { this.tone(f, .22, .03, 'square', { lp: 2200, at: i * .16, att: .01, ...q }); this.tone(f / 2, .22, .04, 'triangle', { at: i * .16, att: .01, ...q }); }); this.tone(S[2] * 1.335, .6, .03, 'square', { lp: 2200, at: .5, att: .01, ...q }); }
+  // sintesi: effetti di scena e riserva se mancano le registrazioni
+  tail(a, o) { a.connect(o.to2 || this.bus.fx); if (!o.to2) { const r = this.x.createGain(); r.gain.value = .3; a.connect(r); r.connect(this.rv); } }
+  noise(dur, freq, q, g, o = {}) { const x = this.x; if (!x) return; const t = x.currentTime + (o.at || 0), s = x.createBufferSource(); s.buffer = this.nb; const f = x.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(freq, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + dur); f.Q.value = q; const a = x.createGain(); a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(Math.max(g, .0002), t + (o.att || .004)); a.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(a); this.tail(a, o); s.start(t, Math.random() * .5, dur + .05); }
+  tone(f, dur, g, type = 'sine', o = {}) { const x = this.x; if (!x) return; const t = x.currentTime + (o.at || 0), s = x.createOscillator(); s.type = type; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(f * o.to, t + dur); const a = x.createGain(); a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(Math.max(g, .0002), t + (o.att || .003)); a.gain.exponentialRampToValueAtTime(.0001, t + dur); let n = s; if (o.lp) { const l = x.createBiquadFilter(); l.frequency.value = o.lp; s.connect(l); n = l; } n.connect(a); this.tail(a, o); s.start(t); s.stop(t + dur + .05); }
 }

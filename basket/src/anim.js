@@ -2,8 +2,11 @@
 import * as THREE from 'three';
 import { Rig, qEuler } from './rig.js';
 import { SHOT, MOVES, BALL_R, dribbleShape, clamp, lerp, ss, wrap, hyp } from './moves.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), tmp = V(), tmp2 = V(), SIDE = { L: 1, R: -1 };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), tmp = V(), tmp2 = V(), V2 = V(), V3 = V(), V2b = V(), SIDE = { L: 1, R: -1 };
 const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
+/** Molla a smorzamento critico: raggiunge il bersaglio accelerando e frenando, senza strappi. */
+const spr = (o, n, t, w, dt) => { const vn = n + '_', v = o[vn] || 0, e = Math.exp(-w * dt), d = o[n] - t, c = (v + w * d) * dt; o[n] = t + (d + c) * e; o[vn] = (v - w * c) * e; };
+const spr3 = (p, v, t, w, dt) => { const e = Math.exp(-w * dt); for (const i of ['x', 'y', 'z']) { const d = p[i] - t[i], c = (v[i] + w * d) * dt; p[i] = t[i] + (d + c) * e; v[i] = (v[i] - w * c) * e; } return p; };
 const PER = [[.4, 1.25], [1.5, 1.02], [3, .76], [4.5, .67], [6, .60], [7.6, .545]];
 const period = (v) => { for (let i = 1; i < PER.length; i++) if (v < PER[i][0]) { const a = PER[i - 1], b = PER[i]; return lerp(a[1], b[1], clamp((v - a[0]) / (b[0] - a[0]), 0, 1)); } return .545; };
 
@@ -12,7 +15,7 @@ export class Animator {
     this.ch = ch; this.rig = new Rig(ch); this.id = id; this.t = id * 1.7; this.ph = id * .37 % 1; this.S = ch.scaleK;
     this.foot = { L: this.mkFoot(), R: this.mkFoot() }; this.init = false; this.warp = -1;
     this.k = { drop: .03, pitch: 0, roll: 0, hyaw: 0, sp: .05, sy: 0, sr: 0, hy: 0, hp: 0, width: .13, air: 0, comp: 0, compV: 0, stag: 0, hx: 0, hz: 0 };
-    this.h = { L: { p: V(.3, .9, .1), w: 0, pole: V(1, 0, -1), curl: .4, roll: 0 }, R: { p: V(-.3, .9, .1), w: 0, pole: V(-1, 0, -1), curl: .4, roll: 0 } };
+    const H = () => ({ v: V(), out: V(), ov: V(), n: V(0, -1, 0), nv: V(), f: V(0, 0, 1), fv: V(), polev: V(), ow: 0 }); this.h = { L: { ...H(), p: V(.3, .9, .1), w: 0, pole: V(1, 0, -1), curl: .4, roll: 0 }, R: { ...H(), p: V(-.3, .9, .1), w: 0, pole: V(-1, 0, -1), curl: .4, roll: 0 } };
     this.pv = V(); this.acc = V(); this.wasAir = false;
   }
   mkFoot() { return { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, sw: false, s: 0, fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, tyaw: 0, idle: false }; }
@@ -21,7 +24,7 @@ export class Animator {
   update(dt, p, ball, ctx = {}) {
     dt = Math.min(dt, .05); const S = this.S, k = this.k, P = this.rig.pose, R = this.rig, a = p.act, an = a ? a.n : '', at = a ? a.t : 0, has = !!ctx.has; this.t += dt;
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), v = hyp(p.vx, p.vz), vf = (p.vx * sy + p.vz * cy), vl = (p.vx * cy - p.vz * sy);
-    const reset = !this.init || (p.warp || 0) !== this.warp || hyp(p.x - this.lx, p.z - this.lz) > 1.2; if (reset) { this.resetFeet(p); this.pv.set(p.vx, 0, p.vz); }
+    const reset = !this.init || (p.warp || 0) !== this.warp || hyp(p.x - this.lx, p.z - this.lz) > 1.2; if (reset) { this.resetFeet(p); this.pv.set(p.vx, 0, p.vz); this.lvy = 0; this.ly = p.y; } this.rs = reset;
     this.lx = p.x; this.lz = p.z; this.acc.lerp(tmp.set((p.vx - this.pv.x) / Math.max(dt, .001), 0, (p.vz - this.pv.z) / Math.max(dt, .001)), 1 - Math.exp(-9 * dt)); this.pv.set(p.vx, 0, p.vz); const af = clamp(this.acc.x * sy + this.acc.z * cy, -14, 14), al = clamp(this.acc.x * cy - this.acc.z * sy, -14, 14);
     const air = p.y > .02, run = ss(v, 1.6, 6.2), mv = ss(v, .3, 1.4); ctx.K = p.h / 1.95;
     // ---------------------------------------------------------- parametri del corpo
@@ -44,13 +47,13 @@ export class Animator {
     if (an === 'screen') { T.drop = .09; T.width = .27; T.sp = .06; }
     if (an === 'cele') { T.drop = .02 + .05 * Math.abs(Math.sin(this.t * 5)); T.sp = -.05; } if (an === 'sad') { T.sp = .22; T.drop = .02; }
     let fall = 0; if (an === 'fall') { fall = ss(at, 0, .30) * (1 - ss(at, 1.05, a.d)); T.rate = 16; }
-    const D = (n, r = T.rate) => { k[n] = damp(k[n], T[n], r, dt); }; for (const n of ['drop', 'sp', 'pitch', 'roll', 'width', 'sy', 'sr', 'hx', 'hz']) D(n);
+    const D = (n, r = T.rate) => { spr(k, n, T[n], r * 1.65, dt); }; for (const n of ['drop', 'sp', 'pitch', 'roll', 'width', 'sy', 'sr', 'hx', 'hz']) D(n);
     // molla di atterraggio
-    if (this.wasAir && !air) k.compV += clamp(-(this.lvy || -2), 0, 5) * .55; this.wasAir = air; this.lvy = p.vy; k.compV += (-k.comp * 190 - k.compV * 19) * dt; k.comp += k.compV * dt; k.comp = clamp(k.comp, -.02, .22);
+    if (dt > 0) { const y1 = (p.y - (this.ly ?? p.y)) / dt, j = y1 - (this.lvy || 0); this.ly = p.y; this.lvy = y1; if (j > .3 && !(p.hang > 0)) k.comp_ = (k.comp_ || 0) + Math.min(j, 4.2) / S * (air ? .8 : .92); spr(k, 'comp', 0, air ? 24 : 12.5, dt); k.comp = clamp(k.comp, -.02, .24); }
     // ---------------------------------------------------------- passi
     this.steps(dt, p, v, vf, vl, run, T, air, M, u);
-    const strafe = v > .5 ? clamp(Math.atan2(vl, Math.max(Math.abs(vf), .001)) * Math.sign(vf || 1), -.7, .7) * (vf < -.3 ? -.5 : 1) : 0; k.hyaw = damp(k.hyaw, M || a && a.kind ? strafe * .3 : strafe * .55, 9, dt);
-    const ph = this.ph * Math.PI * 2, st = v > .35 && !air ? mv : 0, duty = this.duty, bob = Math.cos(2 * (ph - Math.PI * duty));
+    const strafe = v > .5 ? clamp(Math.atan2(vl, Math.max(Math.abs(vf), .001)) * Math.sign(vf || 1), -.7, .7) * (vf < -.3 ? -.5 : 1) : 0; spr(k, 'hyaw', M || a && a.kind ? strafe * .3 : strafe * .55, 14, dt); k.st = k.st ?? 0; spr(k, 'st', v > .35 && !air ? mv : 0, 22, dt);
+    const ph = this.ph * Math.PI * 2, st = clamp(k.st, 0, 1), duty = this.duty, bob = Math.cos(2 * (ph - Math.PI * duty));
     P.hip.set(k.hx + st * .018 * Math.sin(ph - Math.PI * duty + Math.PI / 2) * (1 - run * .5), R.hipY - k.drop - k.comp - .012 + st * lerp(.010, -.030, run) * bob, k.hz - .02 - k.sp * .16); const breath = Math.sin(this.t * 1.9) * .004; P.hip.y += breath * (1 - st);
     const tw = st * lerp(.09, .20, run) * Math.cos(ph); let hipP = k.pitch, hipRo = k.roll + st * .035 * Math.sin(ph) * (1 - run * .4);
     P.sp = k.sp + breath * 2; P.sy = k.sy - k.hyaw * .9 + tw * 1.9; P.sr = -k.roll * .5;
@@ -59,9 +62,9 @@ export class Animator {
     qEuler(P.hipR, hipP, k.hyaw - tw, hipRo);
     // ---------------------------------------------------------- piedi in spazio modello
     const W2M = (x, y, z, o) => { const dx = x - p.x, dz = z - p.z; return o.set((cy * dx - sy * dz) / S, (y - p.y) / S, (sy * dx + cy * dz) / S); };
-    k.air = damp(k.air, air ? 1 : 0, air ? 22 : 30, dt); let need = 0;
+    spr(k, 'air', air ? 1 : 0, air ? 32 : 28, dt); k.air = clamp(k.air, 0, 1); let need = 0;
     for (const s of ['L', 'R']) {
-      const f = this.foot[s], pf = P.foot[s], sg = SIDE[s]; W2M(f.x, f.y + p.y, f.z, pf.p); pf.yaw = wrap(f.yaw - p.yaw); pf.pitch = f.pitch; pf.air = false; pf.out = T.out;
+      const f = this.foot[s], pf = P.foot[s], sg = SIDE[s]; W2M(f.x, f.y, f.z, pf.p); pf.yaw = wrap(f.yaw - p.yaw); pf.pitch = f.pitch; pf.air = false; pf.out = T.out;
       if (k.air > .001) { // gambe in volo
         let ax = sg * .125, ay = P.hip.y - R.legLen * .93, az = -.10, pt = .62; const vy = p.vy || 0;
         if (an === 'layup') { const drive = (a.side > 0) === (s === 'L'), e = ss(at, a.tj, a.tj + .16) * (1 - ss(at, a.rel + .06, a.d - .05)); if (drive) { ay = lerp(ay, P.hip.y - .52, e); az = lerp(az, .26, e); pt = lerp(.6, .35, e); } else { az = -.16 - .1 * e; pt = .75; } }
@@ -72,44 +75,48 @@ export class Animator {
       }
       if (fall > 0) { pf.p.x = lerp(pf.p.x, sg * .22, fall); pf.p.z = lerp(pf.p.z, .52 + (s === 'L' ? .12 : 0), fall); pf.p.y = lerp(pf.p.y, 0, fall); pf.yaw = lerp(pf.yaw, sg * .3, fall); pf.pitch = lerp(pf.pitch, -.25, fall); }
       // il bacino scende se la gamba non arriva
-      if (!air && !f.sw) { const l = R.leg[s]; tmp.copy(l.U0).applyQuaternion(P.hipR).add(P.hip); qEuler(R.W.hips, pf.pitch, pf.yaw, 0); tmp2.copy(l.A0).applyQuaternion(R.W.hips).add(pf.p); tmp2.y += l.toeY; const dx = tmp.x - tmp2.x, dz = tmp.z - tmp2.z, dh = hyp(dx, dz), Lm = R.legLen * .992, mh = Math.sqrt(Math.max(.05, Lm * Lm - dh * dh)); need = Math.max(need, tmp.y - tmp2.y - mh); }
+      if (!air && !f.sw) { const l = R.leg[s]; tmp.copy(l.U0).applyQuaternion(P.hipR).add(P.hip); qEuler(R.W.hips, pf.pitch, pf.yaw, 0); tmp2.copy(l.A0).applyQuaternion(R.W.hips).add(pf.p); tmp2.y += l.toeY; const dx = tmp.x - tmp2.x, dz = tmp.z - tmp2.z, dh = hyp(dx, dz), Lm = R.legLen * .975, mh = Math.sqrt(Math.max(.05, Lm * Lm - dh * dh)); need = Math.max(need, tmp.y - tmp2.y - mh); }
     }
-    this.sink = damp(this.sink || 0, clamp(need, 0, .22), need > (this.sink || 0) ? 40 : 12, dt); P.hip.y -= this.sink;
+    this.sink ??= 0; spr(this, 'sink', clamp(need, 0, .22), need > this.sink ? 60 : 20, dt); P.hip.y -= this.sink; // in volo verso il ferro il corpo sale quanto serve perche' la mano arrivi alla palla
+    { k.up ??= 0; const m = this.mn > 8 ? 0 : this.mn; this.mn = 9; spr(k, 'up', air && a && a.kind === 'fin' ? (a.done ? (p.hang > 0 ? k.up : 0) : clamp(k.up + m + .02, 0, .42)) : 0, a && a.kind === 'fin' && !a.done ? 26 : 9, dt); P.hip.y += k.up; }
     // ---------------------------------------------------------- sguardo
     const lk = ctx.look; if (lk) { W2M(lk[0], lk[1], lk[2], tmp); const hyw = clamp(Math.atan2(tmp.x, tmp.z), -1.25, 1.25), hd = Math.hypot(tmp.x, tmp.z); T.hy = hyw - (P.sy * .8 + k.hyaw - tw * .2); T.hp = clamp(-Math.atan2(tmp.y - 1.75, Math.max(hd, .3)), -.75, .6) - hipP * .8 - P.sp * .55; } else { T.hy = 0; T.hp = 0; }
-    if (an === 'sad') T.hp = .45; if (an === 'cele') T.hp = -.25; k.hy = damp(k.hy, clamp(T.hy, -1.1, 1.1), 10, dt); k.hp = damp(k.hp, T.hp, 10, dt); P.hy = k.hy; P.hp = k.hp; P.hr = -k.roll * .4;
+    if (an === 'sad') T.hp = .45; if (an === 'cele') T.hp = -.25; spr(k, 'hy', clamp(T.hy, -1.1, 1.1), 13, dt); spr(k, 'hp', T.hp, 13, dt); P.hy = k.hy; P.hp = k.hp; P.hr = -k.roll * .4;
     R.torso();
     // ---------------------------------------------------------- mani
-    this.hands(dt, p, ball, ctx, { a, an, at, M, u, H0, v, run, st, ph, air, fall, vf }, W2M); R.limbs();
+    this.hands(dt, p, ball, ctx, { a, an, at, M, u, H0, v, run, st, ph, air, fall, vf }, W2M); R.dt = this.rs ? 0 : dt; R.limbs();
     if (this.ch.eyes) { this.bl = (this.bl ?? 2) - dt; const b = this.bl < .1 ? 1 : 0; if (this.bl < 0) this.bl = 2 + (Math.sin(this.t * 97) * .5 + .5) * 3; }
     this.ch.root.position.set(p.x, p.y, p.z); this.ch.root.rotation.y = p.yaw; this.init = true; this.warp = p.warp || 0;
   }
 
-  resetFeet(p) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); for (const n of ['L', 'R']) { const f = this.foot[n], w = SIDE[n] * .14 * this.S; Object.assign(f, { x: p.x + c * w, z: p.z - s * w, y: 0, yaw: p.yaw + SIDE[n] * .14, pitch: 0, sw: false, s: 0 }); } }
+  resetFeet(p) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); for (const n of ['L', 'R']) { const f = this.foot[n], w = SIDE[n] * .14 * this.S; Object.assign(f, { x: p.x + c * w, z: p.z - s * w, y: 0, y_: 0, yaw: p.yaw + SIDE[n] * .14, pitch: 0, pitch_: 0, vx: 0, vz: 0, sw: false, idle: false, s: 0 }); } }
 
   /** Pianificatore dei passi: il piede d'appoggio resta fermo nel mondo, l'altro vola verso il prossimo appoggio. */
   steps(dt, p, v, vf, vl, run, T, air, M, u) {
-    const S = this.S, side = Math.abs(vl) / (v + .01), low = p.stance || M; let per = period(v); if (low) per = lerp(per, .50, .75); per = lerp(per, Math.min(per, .56), side * .6); const duty0 = this.duty = lerp(lerp(.62, .31, ss(v, 1.2, 6)), .5, low ? .6 : 0); const sd = p.stance || M ? ss(side, .45, .85) : 0; if (sd > 0) { const p2 = clamp(1.28 / Math.max(v, .5), .30, .62); per = lerp(per, p2, sd); this.duty = lerp(duty0, clamp(.44 / (Math.max(v, .5) * p2), .32, .62), sd); } const duty = this.duty; const moving = v > .35, ux = moving ? p.vx / v : 0, uz = moving ? p.vz / v : 0;
+    const S = this.S, side = Math.abs(vl) / (v + .01), low = p.stance || M; let per = period(v); if (low) per = lerp(per, .50, .75); per = lerp(per, Math.min(per, .56), side * .6); const old = this.duty ?? .6, op = this.per ?? per; const duty0 = this.duty = lerp(lerp(.62, .31, ss(v, 1.2, 6)), .5, low ? .6 : 0); const sd = p.stance || M ? ss(side, .45, .85) : 0; if (sd > 0) { const p2 = clamp(1.28 / Math.max(v, .5), .30, .62); per = lerp(per, p2, sd); this.duty = lerp(duty0, clamp(.44 / (Math.max(v, .5) * p2), .32, .62), sd); } this.duty = damp(old, this.duty, 9, dt); this.per = per = damp(op, per, 9, dt); const duty = this.duty; const moving = v > (this.mv ? .24 : .42), ux = moving ? p.vx / v : 0, uz = moving ? p.vz / v : 0;
     const home = (n, yaw, x, z, w, o) => { const sg = SIDE[n], c = Math.cos(yaw), s = Math.sin(yaw), lx = sg * w * S, lz = ((T.lead || 0) * sg * .20 - .015) * S; o[0] = x + c * lx + s * lz; o[1] = z - s * lx + c * lz; return o; }, o = this._o ||= [0, 0];
-    if (air) { for (const n of ['L', 'R']) { const f = this.foot[n]; home(n, p.yaw, p.x, p.z, .15, o); f.x = o[0]; f.z = o[1]; f.yaw = p.yaw + SIDE[n] * .14; f.y = 0; f.pitch = 0; f.sw = false; } this.mv = false; return; }
+    if (air) { for (const n of ['L', 'R']) { const f = this.foot[n]; if (this.k.air > .96) { home(n, p.yaw, p.x, p.z, .15, o); f.x = o[0]; f.z = o[1]; f.yaw = p.yaw + SIDE[n] * .14; f.y = f.y_ = 0; f.pitch = .3; f.pitch_ = 0; f.vx = p.vx * .3; f.vz = p.vz * .3; f.sw = f.idle = false; } } this.mv = false; return; }
     if (moving && !this.mv) { // parte con il piede piu' arretrato
       const bk = (n) => (this.foot[n].x - p.x) * ux + (this.foot[n].z - p.z) * uz; this.ph = bk('L') < bk('R') ? duty : (duty + .5) % 1; }
     this.mv = moving; if (moving) this.ph = (this.ph + dt / per) % 1;
     for (const n of ['L', 'R']) {
-      const f = this.foot[n], sg = SIDE[n], other = this.foot[n === 'L' ? 'R' : 'L']; const out = sg * (p.stance ? .32 : .14);
-      if (moving) {
-        const q = (this.ph + (n === 'R' ? .5 : 0)) % 1, sw = q >= duty;
-        if (sw && (!f.sw || f.idle)) { f.rx = undefined; f.sw = true; f.idle = false; f.fx = f.x; f.fz = f.z; f.fy = f.y; f.fp = f.pitch; f.fyaw = f.yaw; }
-        if (sw) {
-          const s = (q - duty) / (1 - duty), Ts = (1 - duty) * per, A = Math.min(v * duty * per * .5, .60); if (f.rx === undefined || s < f.ps) { f.rx = f.x - p.x; f.rz = f.z - p.z; } f.ps = s;
-          home(n, p.yaw, 0, 0, this.k.width, o); const tx = o[0] + ux * A, tz = o[1] + uz * A, s2 = s * s, s3 = s2 * s, h1 = s3 - 2 * s2 + s, h2 = 3 * s2 - 2 * s3, h3 = s3 - s2, m0 = -Ts * .55, m1 = -Ts * .45; f.x = p.x + f.rx * (1 - h2) + tx * h2 + p.vx * (m0 * h1 + m1 * h3); f.z = p.z + f.rz * (1 - h2) + tz * h2 + p.vz * (m0 * h1 + m1 * h3);
-          const lift = lerp(.06, .40, ss(v, 1.4, 7)) * (low ? .5 : 1) * (vf < -.5 ? .6 : 1); f.y = (lerp(f.fy, 0, s) + lift * Math.sin(Math.PI * Math.pow(s, .72)) * (1 - .25 * s)) * S; f.pitch = lerp(lerp(f.fp, .25 + .85 * run, ss(s, 0, .3)), vf > 1 && !low ? -.28 : .05, ss(s, .35, .95)); f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * ss(s, 0, .85);
-        } else { if (f.sw) { f.sw = false; f.y = 0; } const qs = q / duty; f.y = 0; f.pitch = damp(f.pitch, (vf > .5 ? ss(qs, .5, 1) * lerp(.55, .95, run) : ss(qs, .7, 1) * .3), 26, dt); this.pivot(f, p, out, dt); const far = hyp(f.x - p.x, f.z - p.z) / S; if (far > .95) { f.x = lerp(f.x, p.x, .10); f.z = lerp(f.z, p.z, .10); } }
-      } else {
-        home(n, p.yaw, p.x, p.z, this.k.width, o);
-        if (f.sw) { f.s = f.idle ? f.s + dt / .20 : Math.max(f.s, 0) + dt / .16; if (!f.idle) { f.idle = true; f.s = 0; f.fx = f.x; f.fz = f.z; f.fy = f.y; f.fp = f.pitch; f.fyaw = f.yaw; } const s = clamp(f.s, 0, 1), e = ss(s, 0, 1); f.x = lerp(f.fx, o[0], e); f.z = lerp(f.fz, o[1], e); f.y = lerp(f.fy, 0, e) + .045 * Math.sin(Math.PI * s) * S; f.pitch = lerp(f.fp, 0, e); f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * e; if (s >= 1) { f.sw = false; f.idle = false; f.y = 0; f.s = 0; } }
-        else { f.pitch = damp(f.pitch, 0, 14, dt); f.y = 0; this.pivot(f, p, out, dt); const er = hyp(f.x - o[0], f.z - o[1]) / S, ey = Math.abs(wrap(p.yaw + out - f.yaw)); if (!other.sw && (er > .11 || ey > .42)) { f.sw = true; f.idle = true; f.s = 0; f.fx = f.x; f.fz = f.z; f.fy = 0; f.fp = f.pitch; f.fyaw = f.yaw; } }
+      const f = this.foot[n], sg = SIDE[n], other = this.foot[n === 'L' ? 'R' : 'L'], out = sg * (p.stance ? .32 : .14), q = (this.ph + (n === 'R' ? .5 : 0)) % 1;
+      let sw = moving ? q >= duty : f.sw, s = 0, Tr = 0;
+      if (!moving && !f.sw) { home(n, p.yaw, p.x, p.z, this.k.width, o); if (!other.sw && (hyp(f.x - o[0], f.z - o[1]) / S > .11 || Math.abs(wrap(p.yaw + out - f.yaw)) > .42)) { sw = true; f.idle = true; f.s = 0; } }
+      if (sw && moving && !f.sw && q - duty > .3 * (1 - duty)) sw = false; // troppo tardi per staccarsi in questo passo: resta appoggiato fino al prossimo
+      if (sw && !f.sw) { f.sw = true; f.idle = !moving; f.fy = f.y; f.fp = f.pitch; f.fyaw = f.yaw; f.s = 0; f.set = false; f.ps = 0; f.tx = undefined; } else if (sw && f.idle === moving) { f.idle = !moving; if (f.idle) { f.s = Math.min(f.ps, .8); f.fyaw = f.yaw; } else f.fyaw = f.yaw; }
+      if (sw) { // piede in volo: a ogni istante ricalcola la curva che lo porta, da dov'e' e con la velocita' che ha, al prossimo appoggio
+        const Ts = f.idle ? .24 : (1 - duty) * per; if (f.idle) { f.s += dt / Ts; s = f.s; } else s = Math.max((q - duty) / (1 - duty), f.ps - .02); s = clamp(s, 0, 1); f.ps = s; Tr = Math.max((1 - s) * Ts, dt);
+        const A = f.idle ? 0 : Math.min(v * duty * per * .5, .60); home(n, p.yaw + clamp((p.yv || 0) * Tr, -.5, .5), 0, 0, this.k.width, o); const gx = p.x + p.vx * Tr + o[0] + ux * A, gz = p.z + p.vz * Tr + o[1] + uz * A; if (f.tx === undefined) { f.tx = gx; f.tz = gz; } const e = 1 - Math.exp(-dt * lerp(26, 5, s)); f.tx = lerp(f.tx, gx, e); f.tz = lerp(f.tz, gz, e);
+        const T = Math.min(1, dt / Tr), T2 = T * T, T3 = T2 * T; for (const c of ['x', 'z']) { const vn = 'v' + c, v0 = f[vn] || 0, D = f['t' + c] - f[c]; f[c] += v0 * Tr * (T3 - 2 * T2 + T) + D * (3 * T2 - 2 * T3); f[vn] = v0 * (3 * T2 - 4 * T + 1) + D / Tr * (6 * T - 6 * T2); const m = hyp(f.vx, f.vz), mx = v * 2.6 + 3.2; if (m > mx) { f.vx *= mx / m; f.vz *= mx / m; } }
+        const w = Math.pow(s, .68), bl = 16 * w * w * (1 - w) * (1 - w), lift = f.idle ? .045 : lerp(.05, .40, ss(v, 1.0, 7)) * (low ? .5 : 1) * (vf < -.5 ? .6 : 1); spr(f, 'y', lift * bl * (1 - .15 * s) * S, 62, dt);
+        spr(f, 'pitch', f.idle ? .12 * bl : lerp(.25 + .85 * run, vf > 1 && !low ? -.28 : .05, ss(s, .25, .92)), f.idle ? 30 : 34, dt); f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * ss(s, 0, .85); if (f.idle && s >= 1) sw = false;
       }
+      if (!sw) {
+        if (f.sw) { f.sw = f.idle = false; f.s = 0; } const e = Math.exp(-34 * dt); f.x += (f.vx || 0) * dt * .7; f.z += (f.vz || 0) * dt * .7; f.vx = (f.vx || 0) * e; f.vz = (f.vz || 0) * e; spr(f, 'y', 0, 62, dt);
+        const qs = moving ? q / duty : 0; spr(f, 'pitch', moving ? (vf > .5 ? ss(qs, .45, 1) * lerp(.45, .95, run) : ss(qs, .7, 1) * .3) : 0, 34, dt); this.pivot(f, p, out, dt); const far = hyp(f.x - p.x, f.z - p.z) / S; if (far > .95) { const e = 1 - Math.exp(-6 * dt); f.x = lerp(f.x, p.x, e); f.z = lerp(f.z, p.z, e); }
+      }
+      if (f.y < 0) f.y = 0;
     }
   }
   pivot(f, p, out, dt) { const e = wrap(p.yaw + out - f.yaw), m = .75; if (Math.abs(e) > m) { f.yaw += (Math.abs(e) - m) * Math.sign(e) * (1 - Math.exp(-25 * dt)); f.pitch = Math.max(f.pitch, .3); } }
@@ -118,14 +125,15 @@ export class Animator {
     const { a, an, at, M, u, H0, v, run, st, ph, air, fall } = q, R = this.rig, P = R.pose, L = R.armLen, S = this.S, K = ctx.K, has = !!ctx.has, rb = BALL_R / S; const B = W2M(ball.x, ball.y, ball.z, this._B ||= V());
     const A0 = a ? a.src || a : null, post = a && a.kind === 'shot' && a.done, fin = a && a.kind === 'fin';
     for (const s of ['L', 'R']) {
-      const sg = SIDE[s], h = this.h[s], sh = R.P['uarm' + s], t = tmp.set(0, 0, 0), pole = tmp2.set(sg * .55, -.25, -.8); let w = 0, c = null, fp = null, curl = .38, roll = .1, rate = 14, abs = false; const mine = (p.hand > 0) === (s === 'L');
+      const sg = SIDE[s], h = this.h[s], sh = R.P['uarm' + s], t = tmp.set(0, 0, 0), pole = tmp2.set(sg * .55, -.25, -.8); let w = 0, c = null, fp = null, vb = B, curl = .38, roll = .1, rate = 14, abs = false; const mine = (p.hand > 0) === (s === 'L');
       // --- braccio libero: oscilla con la corsa
       const sw = -sg * Math.cos(ph) * st; t.set(sg * lerp(.05, .015, run), -L * lerp(.965, .62, run) + Math.max(0, sw) * L * .22 * run, L * lerp(.10, .22, run) + sw * L * lerp(.20, .50, run)); if (sw > 0) t.x -= sg * .10 * run * sw; curl = lerp(.38, .75, run);
       if (p.stance) { const on = ctx.onBall, up = on ? (s === 'R') : false; t.set(sg * (up ? .12 : on ? .30 : .36), up ? -.02 : -L * .52, L * (up ? .62 : .52)); t.y += Math.sin(this.t * 7 + sg) * .02; pole.set(sg, -.7, -.35); curl = .12; roll = -1.3; }
       else if (ctx.open) { t.set(-sg * .02, -L * .22, L * .62); pole.set(sg * .8, -.8, -.2); curl = .15; roll = -.9; }
+      if (ctx.recv > 0 && !a) { W2M(ball.x, ball.y, ball.z, V3).sub(sh); V3.x += sg * .13; V3.y = clamp(V3.y, -L * .4, L * .5); V3.clampLength(0, L * lerp(.62, .92, ctx.recv)); t.lerp(V3, ctx.recv); pole.set(sg * .9, -.7, -.1); curl = .12; roll = -1.0; rate = 15; }
       if (an === 'screen') { t.set(-sg * .16, -L * .42, L * .30); pole.set(sg, -.5, .3); curl = .8; }
-      if (an === 'contest') { t.set(sg * .04, s === 'R' ? L * .93 : -L * .3, s === 'R' ? L * .22 : L * .55); curl = .08; rate = 20; roll = -1.2; }
-      if (an === 'jump') { const e = ctx.reb ? 1 : s === 'R' ? 1 : .55; W2M(ball.x, ball.y, ball.z, t).sub(sh); const l = t.length() || 1, m = L * .985; if (l > m) t.multiplyScalar(m / l); if (hyp(t.x, t.z) > L * .7 || t.y < .1) t.set(sg * .06, L * .93, L * .22); if (e < 1) { t.set(sg * .36, L * .02, L * .45); } curl = .1; rate = 18; pole.set(sg * .8, 0, -.4); roll = -1.2; }
+      if (an === 'contest') { t.set(sg * .04, s === 'R' ? L * .93 : -L * .3, s === 'R' ? L * .22 : L * .55); curl = .08; rate = 12.5; roll = -1.2; }
+      if (an === 'jump') { const e = ctx.reb ? 1 : s === 'R' ? 1 : .55; W2M(ball.x, ball.y, ball.z, t).sub(sh); const l = t.length() || 1, m = L * .985; if (l > m) t.multiplyScalar(m / l); if (hyp(t.x, t.z) > L * .7 || t.y < .1) t.set(sg * .06, L * .93, L * .22); if (e < 1) { t.set(sg * .36, L * .02, L * .45); } curl = .1; rate = 12.5; pole.set(sg * .8, 0, -.4); roll = -1.2; }
       if (an === 'steal') { const r = ss(at, 0, .12) * (1 - ss(at, .24, .44)); if ((a.side > 0) === (s === 'L')) { W2M(ball.x, ball.y, ball.z, t).sub(sh); const l = t.length() || 1; t.multiplyScalar(Math.min(1, L * .97 / l)); t.lerp(tmp2.set(sg * .3, -L * .4, L * .5), 1 - r); pole.set(sg * .8, -.6, -.3); rate = 26; curl = .1; } }
       if (an === 'stag') { t.set(sg * L * .72, -L * (.15 + (s === 'L' ? .1 : 0)), L * .25); pole.set(sg * .3, -.8, -.5); rate = 12; curl = .2; }
       if (an === 'cele') { const b = Math.sin(this.t * 9 + sg); if (a.v === 0) { t.set(sg * .16, L * .92, L * .10 + b * .03); curl = .9; } else if (a.v === 1) { s === 'R' ? t.set(-.02, -L * .05 + Math.abs(b) * .16, L * .42) : t.set(sg * .1, -L * .8, .05); curl = 1; } else { t.set(sg * L * .80, L * .28 + b * .04, L * .1); curl = .1; } }
@@ -143,19 +151,25 @@ export class Animator {
           const dsh = dribbleShape(p), Hh = dsh.H / S, first = M ? (H0 > 0) === (s === 'L') : mine, sw2 = M && MOVES[M].swap, ctl = M ? (sw2 ? (u < .5 ? first : !first) : first) : mine;
           const hover = Hh * (M === 'low' ? .56 : .74);
           if (ctl) {
-            const near = M === 'back' && u < .42; const by = B.y; const on = near || by > hover - rb * .4; c = M && sw2 && u < .5 ? (near ? [sg * .5, .1, .85 * (u < .2 ? -1 : 1) * -1] : [sg * .82, .52, -.1]) : [sg * .30, .95, -.12]; if (near) c = [sg * lerp(.6, .3, u / .42), .35, lerp(.2, -.8, u / .42)]; fp = near ? [-sg * .5, -.75, .1] : [-sg * .25, -.30, 1]; w = on ? 1 : .0;
-            t.copy(B).sub(sh); t.x += sg * .03; t.y = Math.max(hover + rb, by + rb) - sh.y; if (M && u > .5) { t.x = lerp(t.x, sg * .34 * K / S - sh.x, .5); } rate = 26; curl = .18; roll = -1.35; pole.set(sg * .85, -.1, -.75); if (near) pole.set(sg, -.2, .2);
+            const near = M === 'back' ? 1 - ss(u, .30, .46) : 0, top = hover - rb * .1, gap = (B.y - top) / .10; // massimo morbido fra l'altezza della mano e la palla
+            const vy = top + .10 * Math.log1p(Math.exp(clamp(gap, -30, 30))) * (gap > 30 ? 0 : 1) + (gap > 30 ? B.y - top : 0), up = ss(vy - B.y, .02, .30); vb = V2.set(lerp(B.x, lerp(B.x, sg * .32 * K / S, .35), up), lerp(vy, B.y, near), B.z);
+            c = [sg * lerp(M && sw2 && u < .5 ? .72 : .30, .45, near), lerp(.90, .35, near), lerp(-.12, lerp(.2, -.8, clamp(u / .42, 0, 1)), near)]; fp = [-sg * lerp(.25, .5, near), lerp(lerp(-.30, -.05, up), -.75, near), lerp(1, .1, near)]; w = 1;
+            t.copy(vb).sub(sh); rate = 22; curl = .18; roll = -1.35; pole.set(sg * .85, -.1, -.75); if (near > .5) pole.set(sg, -.2, .2);
           } else { t.set(sg * .16, -L * .50, L * (.46 + .12 * run)); pole.set(sg * .75, -1, -.35); if (p.protect || (ctx.press && !M)) t.set(sg * .24, -L * .20, L * .62); curl = .3; roll = -.6; rate = 11; if (run > .6 && !p.protect) t.set(sg * .03, -L * .55 + Math.max(0, sw) * .1, L * (.2 + .45 * sw)); if (M === 'spin') t.set(sg * .2, -L * .25, L * .35); }
         }
       }
       if (fall > 0) { t.lerp(tmp2.set(sg * .28, -L * .9, -L * .42), fall); curl = .05; }
       // --- uscita
-      if (!abs) t.applyAxisAngle(V.up ||= new THREE.Vector3(0, 1, 0), P.sy * .55 + this.k.hyaw * .5); t.add(sh); h.p.x = damp(h.p.x, t.x, rate, dt); h.p.y = damp(h.p.y, t.y, rate, dt); h.p.z = damp(h.p.z, t.z, rate, dt); h.pole.lerp(pole.normalize(), 1 - Math.exp(-14 * dt)); h.curl = damp(h.curl, w > 0 ? .30 : curl, 14, dt); h.roll = damp(h.roll, roll, 10, dt); h.w = damp(h.w, w, w > h.w ? 30 : 16, dt);
-      const o = P.hand[s]; o.p.copy(h.p); o.pole.copy(h.pole); o.curl = h.curl; o.roll = h.roll; o.o = 0;
-      if (c) { h.c ||= V(...c); h.c.lerp(tmp.set(...c).normalize(), 1 - Math.exp(-22 * dt)).normalize(); h.f ||= V(...fp); h.f.lerp(tmp.set(...fp).normalize(), 1 - Math.exp(-22 * dt)); }
-      if (h.w > .01 && h.c && (has || (a && a.done))) { const n = o.n.copy(h.c).negate(), f = o.f.copy(h.f); f.addScaledVector(n, -f.dot(n)).normalize(); tmp.copy(B).addScaledVector(h.c, rb + .016).addScaledVector(f, -R.arm[s].palm); this.miss = tmp.distanceTo(sh) - L; if (this.miss < .45) { o.p.lerp(tmp, h.w); o.o = h.w; } }
-      if (h.w > .3) h.p.lerp(o.p, h.w * .8);
-      if (s === 'R' && post && this.snap > 0) { o.n.set(0, -.85, -.5); o.f.set(0, -.45, .9); o.o = this.snap * .9; }
+      if (!abs) t.applyAxisAngle(V.up ||= new THREE.Vector3(0, 1, 0), P.sy * .55 + this.k.hyaw * .5); t.add(sh);
+      const o = P.hand[s], held = has || (fin && !a.done), on = !!c && held; if (this.rs) { h.p.copy(t); h.v.set(0, 0, 0); h.w = h.w_ = 0; h.out.copy(t); h.ov.set(0, 0, 0); }
+      // quando la mano lascia la palla riparte da dov'era, con la stessa velocita'
+      if (h.on && !on) { h.p.copy(h.out); h.v.copy(h.ov).clampLength(0, 7); h.w = h.w_ = 0; } h.on = on;
+      if (on) { const n = V3.set(...c).normalize(); if (!h.c) { h.c = n.clone(); h.cv = V(); h.g = V(...fp).normalize(); h.gv = V(); } if (h.w < .02) { h.c.copy(n); h.cv.set(0, 0, 0); h.g.set(...fp).normalize(); h.gv.set(0, 0, 0); } spr3(h.c, h.cv, n, 34, dt); h.c.normalize(); spr3(h.g, h.gv, V3.set(...fp).normalize(), 34, dt); }
+      spr3(h.p, h.v, t, Math.min(rate * 1.6, 40), dt); spr(h, 'w', on ? w : 0, on ? (h.full ? 42 : 27) : 24, dt); h.full = on && (h.full || h.w > .97); h.w = clamp(h.w, 0, 1); spr3(h.pole, h.polev, pole.normalize(), 20, dt); spr(h, 'curl', on ? .30 : curl, 22, dt); spr(h, 'roll', roll, 17, dt);
+      let ow = 0; o.p.copy(h.p); { const rx = o.p.x - sh.x, ry = o.p.y - sh.y, rz = o.p.z - sh.z, g = L * L * .165 - rx * rx - ry * ry - rz * rz, e = L * L * .07, q = (g + Math.sqrt(g * g + e * e)) * .5; o.p.z += (Math.sqrt(rz * rz + q) - Math.sqrt(rz * rz + 1e-5)) * ss(rz, -.35 * L, .05 * L); } if (on) { const n = V3.copy(h.c).negate(), f = V2b.copy(h.g); f.addScaledVector(n, -f.dot(n)).normalize(); tmp.copy(vb).addScaledVector(h.c, rb + .016).addScaledVector(f, -R.arm[s].palm); this.miss = tmp.distanceTo(sh) - L; this.mn = Math.min(this.mn, this.miss); const q = h.w * (1 - ss(this.miss, .16, .52)); o.p.lerp(tmp, q); ow = q; spr3(h.n, h.nv, n, h.ow < .05 ? 400 : 60, dt); spr3(h.f, h.fv, f, h.ow < .05 ? 400 : 60, dt); }
+      if (s === 'R' && post && this.snap > 0) { ow = this.snap * .9; spr3(h.n, h.nv, V3.set(0, -.85, -.5), 36, dt); spr3(h.f, h.fv, V3.set(0, -.45, .9), 36, dt); }
+      spr(h, 'ow', ow, 38, dt); h.ow = clamp(h.ow, 0, 1); o.pole.copy(h.pole); o.curl = h.curl; o.roll = h.roll; o.o = h.ow; o.n.copy(h.n); o.f.copy(h.f);
+      if (dt > 0) { h.ov.copy(o.p).sub(h.out).divideScalar(dt); h.out.copy(o.p); }
     }
     if (!post) this.snap = 0;
   }
