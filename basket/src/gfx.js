@@ -1,0 +1,33 @@
+// Renderer, livelli di qualita', bagliori e uscita a schermo.
+import * as THREE from 'three';
+import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
+
+export const LEVELS = {
+  alta: { name: 'Alta', px: 1.75, msaa: 4, shadow: 2048, reflect: .5, bloom: true, floor: 2048, crowd: 1, fx: 1, beams: true, aniso: 12, char: 'high', skin: 1024, kit: 1024 },
+  media: { name: 'Media', px: 1.25, msaa: 4, shadow: 1024, reflect: .3, bloom: true, floor: 1536, crowd: 1.05, fx: .7, beams: true, aniso: 8, char: 'high', skin: 512, kit: 768 },
+  bassa: { name: 'Bassa', px: 1, msaa: 0, shadow: 1024, reflect: 0, bloom: false, floor: 1024, crowd: 1.3, fx: .45, beams: false, aniso: 4, char: 'low', skin: 512, kit: 512 },
+};
+const Final = { uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uV: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  // tono cinematografico (ACES), contrasto leggero, vignettatura e grana
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT,uV; varying vec2 vUv;
+    vec3 RRT(vec3 v){ vec3 a = v*(v+.0245786)-.000090537; vec3 b = v*(.983729*v+.4329510)+.238081; return a/b; }
+    vec3 aces(vec3 c){ const mat3 I = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), O = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c *= 1./.6; return clamp(O*RRT(I*c),0.,1.); }
+    float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+uT)*43758.5453); }
+    void main(){ vec3 c = max(texture2D(tDiffuse,vUv).rgb,0.); vec2 q = vUv-.5; c *= mix(1.,smoothstep(.95,.25,length(q*vec2(1.,.92))),.42*uV); c = aces(c); c = mix(c*12.92, 1.055*pow(c,vec3(1./2.4))-.055, step(.0031308,c)); c += (h(gl_FragCoord.xy)-.5)*.014*uV; gl_FragColor = vec4(c,1.); }` };
+
+export class Gfx {
+  constructor(canvas, level) {
+    this.q = LEVELS[level] || LEVELS.media; this.level = level; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: !this.q.bloom, powerPreference: 'high-performance', stencil: false }); r.shadowMap.enabled = !!this.q.shadow; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(44, 1, .08, 140); this.scale = 1; this.expo = 1.0;
+    if (this.q.bloom) { r.toneMapping = THREE.NoToneMapping; const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.q.msaa }); const c = this.comp = new EffectComposer(r, rt); this.rp = new RenderPass(this.scene, this.cam); c.addPass(this.rp); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .34, .62, 1.0); c.addPass(this.bloom); this.fin = new ShaderPass(Final); c.addPass(this.fin); }
+    else { r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; }
+    this.size();
+  }
+  size() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.px) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.comp) { this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.bloom.resolution?.set(w * pr / 2, h * pr / 2); } this.W = w * pr; this.H = h * pr; }
+  render(arena, hide) { this.r.info.reset(); this.r.shadowMap.autoUpdate = true; if (arena) arena.reflect(this.cam, this.W, this.H, hide); if (this.comp) { this.rp.camera = this.cam; this.fin.uniforms.uT.value = (performance.now() % 1000) / 1000; this.comp.render(); } else this.r.render(this.scene, this.cam); }
+  /** Se il telefono fatica, abbassa la risoluzione a gradini. */
+  adapt(ms, dt) { this.ms = (this.ms ?? ms) * .95 + ms * .05; this.at = (this.at || 0) + dt; if (this.at < 2.5) return; this.at = 0; if (this.ms > 25 && this.scale > .55) { this.scale = Math.max(.55, this.scale - .12); this.size(); } else if (this.ms < 14 && this.scale < 1) { this.scale = Math.min(1, this.scale + .06); this.size(); } }
+}

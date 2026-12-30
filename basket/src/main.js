@@ -1,0 +1,83 @@
+// Avvio, ciclo di gioco e passaggi tra menu e partita.
+import * as THREE from 'three';
+import { Gfx, LEVELS } from './gfx.js';
+import { Arena } from './arena.js';
+import { loadCharacters, Character, DEFAULT_LOOK, HAIRS } from './characters.js';
+import { Animator } from './anim.js';
+import { loadLogos, teamById, kitOf, TEAMS } from './teams.js';
+import { Match } from './game.js';
+import { Input } from './input.js';
+import { Audio2 } from './audio.js';
+import { Hud } from './hud.js';
+import { Ui } from './ui.js';
+import { loadFonts } from './fonts.js';
+
+const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search), KEY = 'palasport';
+const DEF = { me: { name: 'Matteo', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true } };
+
+class App {
+  constructor() {
+    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = structuredClone(DEF); this.save = { me: { ...d.me, ...s.me, look: { ...d.me.look, ...s.me?.look } }, cfg: { ...d.cfg, ...s.cfg }, opt: { ...d.opt, ...s.opt } }; this.opt = this.save.opt; this.input = new Input(); this.audio = new Audio2(); this.audio.vol = this.opt.vol; this.off = [0, 0]; this.state = 'boot';
+  }
+  store() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch { } }
+  level() { if (Q.get('q')) return Q.get('q'); const o = this.opt.quality; if (o !== 'auto') return o; if (this.auto) return this.auto; const mob = matchMedia('(pointer:coarse)').matches; let g = ''; try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'); g = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; c.getExtension('WEBGL_lose_context')?.loseContext(); } catch { } return this.auto = /swiftshader|llvmpipe|basic render/i.test(g) ? 'bassa' : mob ? 'media' : /intel/i.test(g) && !/arc/i.test(g) ? 'media' : 'alta'; }
+  bar(k, t) { $('#loadb').style.width = Math.round(k * 100) + '%'; if (t) $('#loadt').textContent = t; }
+  async boot() {
+    if (!document.createElement('canvas').getContext('webgl2')) { this.bar(0, 'Questo browser non riesce a mostrare la grafica 3D. Aggiornalo o prova con Chrome, Edge o Safari recenti.'); return; }
+    this.hud = new Hud(this); this.ui = new Ui(this); await Promise.all([loadFonts(), loadLogos()]); this.bar(.12, 'Scaldano i giocatori…'); await loadCharacters(k => this.bar(.12 + k * .5)); this.bar(.64, 'Si accendono le luci…'); await tick(); await this.world(); this.bar(.8, 'Entra il pubblico…'); await this.demo(k => this.bar(.8 + k * .18)); this.bind(); this.ui.show('home'); this.state = 'menu'; this.last0 = performance.now(); this.r0 = 0; requestAnimationFrame(t => this.loop(t)); this.bar(1); setTimeout(() => { $('#load').classList.add('off'); window.READY = 1; }, 60); setTimeout(() => $('#load').hidden = true, 700);
+  }
+  async world() { this.gfx = new Gfx($('#c'), this.level()); this.arena = new Arena(this.gfx.scene, this.gfx.r, this.gfx.q); const c = this.save.cfg; this.arena.setTeams(teamById(c.home), teamById(c.away)); await this.arena.ready; }
+  async demo(on) { const c = this.save.cfg; const m = new Match(this, { home: c.home, away: c.away, mode: 'quarti', qlen: 600, diff: 2, me: null, demo: true }); await m.load(on); this.match?.dispose(); this.match = m; for (let i = 0; i < 60 * 9; i++) m.sim.step(); m.cam.cut = true; }
+  bind() {
+    addEventListener('resize', () => { this.gfx.size(); this.setOff(); }); $('#pause').onclick = () => this.pause(true); document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(true); });
+    this.input.bindTouch($('#zone'), $('#knob'), $('#base'), [...document.querySelectorAll('#touch button')]); this.input.onKind = () => { this.hud.mode = null; };
+    const F = $('#full'); if (document.fullscreenEnabled) F.hidden = false; F.onclick = () => document.fullscreenElement ? document.exitFullscreen().catch(() => { }) : this.fs(); document.addEventListener('fullscreenchange', () => { F.setAttribute('aria-label', document.fullscreenElement ? 'Esci da schermo intero' : 'Schermo intero'); if (!document.fullscreenElement && this.state === 'play' && this.wasFs) this.pause(true); this.wasFs = !!document.fullscreenElement; });
+    addEventListener('pointerdown', () => this.audio.start(), { capture: true }); addEventListener('keydown', () => this.audio.start(), { capture: true }); document.addEventListener('click', (e) => { if (e.target.closest('#menu button')) this.audio.ui(e.target.closest('.go')); });
+    $('#turnx').onclick = () => { this.portOk = true; }; const po = matchMedia('(orientation:portrait) and (pointer:coarse)'); this.turned = () => { const v = po.matches && !this.portOk && this.state === 'play'; if (v !== this.tv) { this.tv = v; $('#turn').classList.toggle('on', v); } return v; };
+    const c = document; let d = null; c.addEventListener('pointerdown', (e) => { if (this.pv && e.target.closest('canvas')) d = e.clientX; }); c.addEventListener('pointermove', (e) => { if (d !== null && this.pv) { this.pv.yaw += (e.clientX - d) * .009; d = e.clientX; } }); c.addEventListener('pointerup', () => d = null); c.addEventListener('pointercancel', () => d = null); document.addEventListener('gesturestart', (e) => e.preventDefault());
+    addEventListener('keydown', (e) => { if (this.state === 'play' || !/^Arrow(Up|Down)$/.test(e.code) || /INPUT/.test(e.target.tagName)) return; e.preventDefault(); this.nav(e.code === 'ArrowDown' ? 1 : -1); });
+  }
+  nav(d) { const L = [...document.querySelectorAll('#menu button, #menu input, #stats button')].filter(e => e.offsetParent), i = L.indexOf(document.activeElement); L[(i + d + L.length) % L.length]?.focus(); }
+  fs() { const e = document.documentElement; try { e.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { } }
+  setOff() { const W = innerWidth, H = innerHeight, c = this.gfx.cam, p = W < H; let [x, y] = this.off; if (p) { y = Math.max(x, y) * 1.0; x = 0; } if (x || y) c.setViewOffset(W, H, -W * x, H * y, W, H); else c.clearViewOffset(); c.aspect = W / H; c.updateProjectionMatrix(); }
+
+  // ---------------------------------------------------------------- schermate
+  onScreen(n) { const ed = n === 'giocatore'; if (this.state === 'play' || this.state === 'pause') { this.off = [0, 0]; } else { this.off = ed ? [.20, 0] : n === 'home' ? [.10, 0] : [.18, 0]; } this.setOff(); if (ed && !this.pv) this.openEditor(); else if (!ed && this.pv) this.closeEditor(); $('#full').style.visibility = this.state === 'play' ? 'hidden' : ''; }
+  openEditor() { const m = this.save.me; const c = new Character(m.look, kitOf(teamById(this.save.cfg.home), m.number, m.name), { quality: 'high', skinSize: 1024, kitSize: 1024 }); this.match.root.visible = false; this.gfx.scene.add(c.root); this.pv = { c, an: new Animator(c, 0), yaw: .25, k: null, t: 0, z: 'io' }; }
+  closeEditor() { this.gfx.scene.remove(this.pv.c.root); this.pv.c.dispose(); this.pv = null; this.match.root.visible = true; this.match.cam.cut = true; this.store(); }
+  zoom(t) { if (this.pv) { this.pv.z = t; this.pv.yaw = t === 'scarpe' ? .85 : t === 'viso' || t === 'capelli' ? .38 : .25; } }
+  later(f) { clearTimeout(this.lt); this.lt = setTimeout(f, 50); }
+  lookChanged() { this.store(); this.later(() => { if (!this.pv) return; this.pv.c.setLook(this.save.me.look); this.pv.an = new Animator(this.pv.c, 0); }); }
+  kitChanged() { this.store(); this.later(() => { if (!this.pv) return; const m = this.save.me; this.pv.c.setKit(kitOf(teamById(this.save.cfg.home), m.number, m.name)); this.pv.an = new Animator(this.pv.c, 0); }); }
+  teamsChanged() { this.store(); const c = this.save.cfg; this.arena.setTeams(teamById(c.home), teamById(c.away)); if (this.pv) this.kitChanged(); this.stale = true; }
+  randomLook() { const r = (n) => Math.random() * n | 0, k = this.save.me.look, tone = r(10), f = k.gender === 'f'; Object.assign(k, { tone, race: tone < 3 ? ['caucasian', 'asian', 'mix'][r(3)] : tone < 5 ? 'mix' : 'african', face: ['std', 'long', 'round', 'square'][r(4)], noseWide: Math.random() * 1.2 - .5, lips: Math.random() * .8, hair: HAIRS[r(HAIRS.length)].id, hairColor: r(6), beard: f ? 'no' : ['no', 'ombra', 'corta', 'piena'][r(4)], brows: r(4), eyes: r(6), glasses: r(5) ? 'no' : r(2) ? 'vista' : 'sport', headband: !r(3), build: Math.random() * 1.6 - .7 }); this.lookChanged(); }
+  camCut() { if (this.match) { this.match.cam.cut = true; this.match.cam.yaw = null; } }
+  async cover(t, f) { const l = $('#load'); l.hidden = false; this.bar(0, t); await tick(); l.classList.remove('off'); await wait(30); this.busy = true; try { await f(); } finally { this.busy = false; this.last0 = performance.now(); } l.classList.add('off'); setTimeout(() => l.hidden = true, 520); }
+  async setQuality() { if (this.level() === this.gfx.level) return; await this.cover('Cambio la grafica…', async () => { if (this.pv) this.closeEditor(); this.match.dispose(); this.match = null; const o = $('#c'), n = o.cloneNode(); this.gfx.r.dispose(); this.gfx.r.forceContextLoss(); o.replaceWith(n); await this.world(); this.bar(.5); await this.demo(k => this.bar(.5 + k * .5)); this.setOff(); }); if (this.ui.cur) this.ui.show(this.ui.cur); }
+
+  // ---------------------------------------------------------------- partita
+  async play(o = {}) {
+    if (this.busy) return; const c = { ...this.save.cfg, ...o, me: structuredClone(this.save.me) }; this.last = o; this.audio.start(); if (this.opt.full && document.fullscreenEnabled && !document.fullscreenElement) this.fs();
+    await this.cover(c.mode === 'libero' ? 'Si apre la palestra…' : 'Entrano le squadre…', async () => { this.state = 'load'; if (this.pv) this.closeEditor(); this.hud.stop(); this.match?.dispose(); this.arena.setTeams(teamById(c.home), teamById(c.away)); this.ui.hide(); const m = new Match(this, c); await m.load(k => this.bar(k)); this.match = m; this.off = [0, 0]; this.setOff(); this.state = 'play'; this.input.on = true; this.input.hit.clear(); this.hud.start(m); $('#full').style.visibility = 'hidden'; document.activeElement?.blur(); });
+  }
+  pause(on) { const m = this.match; if (on && this.state === 'play' && !m.sim.over) { this.state = 'pause'; m.paused = true; this.input.on = false; $('#touch').hidden = true; this.ui.show('pausa'); this.ui.focusFirst(); } else if (!on && this.state === 'pause') { this.state = 'play'; m.paused = false; this.input.on = true; this.input.held.clear(); this.input.hit.clear(); this.ui.hide(); this.hud.mode = null; $('#full').style.visibility = 'hidden'; document.activeElement?.blur(); } }
+  onEnd(m) { this.input.on = false; const w = m.sim.score[0] > m.sim.score[1]; this.hud.panel(w ? 'Vittoria!' : 'Sconfitta', [['Rivincita', () => this.play(this.last), 'go'], ['Torna al menu', () => this.menu()]]); this.state = 'end'; $('#full').style.visibility = ''; }
+  async menu() { this.input.on = false; await this.cover('Torno negli spogliatoi…', async () => { this.state = 'load'; this.hud.stop(); this.ui.hide(); await this.demo(k => this.bar(k)); this.state = 'menu'; this.ui.show('home'); }); }
+
+  // ---------------------------------------------------------------- ciclo
+  loop(t) {
+    requestAnimationFrame(x => this.loop(x)); if (this.busy || !this.match) return; const ms = Math.max(0, t - this.last0); this.last0 = t; const dt = Math.min(.1, Math.max(0, ms / 1000)); const I = this.input.read(); if (this.input.kind === 'pad' && this.state !== 'play') { if (I.hit.has('tiro')) document.activeElement?.click?.(); const y = I.y > .6 ? 1 : I.y < -.6 ? -1 : 0; if (y && y !== this.ny) this.nav(y); this.ny = y; }
+    if (I.hit.has('pausa')) this.state === 'play' ? this.pause(true) : this.state === 'pause' ? this.pause(false) : 0;
+    if (this.turned()) return; this.frame(dt, I); if (ms < 200) { this.gfx.adapt(ms, dt); this.bench(ms, dt); }
+  }
+  frame(dt, I) { const m = this.match; if (this.pv) this.preview(dt); else m.update(dt, this.state === 'play' ? I : null); this.hud.update(dt); this.gfx.render(this.arena, this.hidden ||= []); }
+  /** Con la grafica automatica, se nel menu il computer fatica si passa al livello sotto. */
+  bench(ms, dt) { if (this.opt.quality !== 'auto' || this.state !== 'menu' || this.pv || this.done || Q.get('q')) return; this.bt = (this.bt || 0) + dt; if (this.bt < 7) return; if (this.gfx.scale < .8 && this.gfx.level !== 'bassa') { this.auto = this.gfx.level === 'alta' ? 'media' : 'bassa'; this.bt = 0; this.setQuality(); } else this.done = true; }
+  preview(dt) {
+    const p = this.pv, k = this.save.me.look, cam = this.gfx.cam; p.t += dt; const H = k.height, Z = { io: [H * .52, H * 2.35], viso: [H * .925, .92], capelli: [H * .935, 1.05], abiti: [H * .55, H * 2.1], scarpe: [.16, 1.25] }[p.z]; p.k ||= [...Z]; const e = 1 - Math.exp(-dt * 6); p.k[0] += (Z[0] - p.k[0]) * e; p.k[1] += (Z[1] - p.k[1]) * e; const port = cam.aspect < .85 ? 1.25 : 1, d = p.k[1] * port;
+    p.an.update(dt, p.s ||= { h: H, x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, hand: -1, dr: 0, act: null, hang: 0, warp: 0 }, { x: 0, y: 0, z: 9 }, { look: [Math.sin(-p.yaw) * 1.5 + .3 * Math.sin(p.t * .5), H * .95, 1 + Math.cos(p.yaw) * 3] }); p.s.h = H; p.s.yaw = p.yaw; p.s.warp = Math.round(p.yaw * 8);
+    const scarpe = p.z === 'scarpe'; cam.position.set(0, p.k[0] + (scarpe ? .30 : .06) * p.k[1], 1 + d * 1.25); cam.lookAt(0, p.k[0], 1); if (cam.fov !== 34) { cam.fov = 34; cam.updateProjectionMatrix(); } this.arena.update(dt, { x: 0, y: 0, z: 90 }, { x: 0, z: 0 });
+  }
+}
+const tick = () => new Promise(r => setTimeout(r, 0)), wait = (ms) => new Promise(r => setTimeout(r, ms));
+const app = window.APP = new App(); app.boot().catch(e => { console.error(e); $('#loadt').textContent = 'Qualcosa non si è caricato. Ricarica la pagina per riprovare.'; });

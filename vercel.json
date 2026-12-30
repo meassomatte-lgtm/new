@@ -2,10 +2,19 @@
   "version": 2,
   "builds": [
     { "src": "index.html", "use": "@vercel/static" },
-    { "src": "api/genera.js", "use": "@vercel/node" }
+    { "src": "api/genera.js", "use": "@vercel/node" },
+    { "src": "basket/index.html", "use": "@vercel/static" },
+    { "src": "basket/style.css", "use": "@vercel/static" },
+    { "src": "basket/manifest.json", "use": "@vercel/static" },
+    { "src": "basket/src/**", "use": "@vercel/static" },
+    { "src": "basket/assets/**", "use": "@vercel/static" },
+    { "src": "basket/vendor/**", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/api/genera", "dest": "/api/genera.js" },
+    { "src": "/basket", "status": 308, "headers": { "Location": "/basket/" } },
+    { "src": "/basket/", "dest": "/basket/index.html" },
+    { "src": "/basket/(.+)", "dest": "/basket/$1" },
     { "src": "/(.*)", "dest": "/index.html" }
   ]
 }

@@ -1,0 +1,42 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Bake pubblico</title><body style="margin:0;background:#456"><script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
+<script type="module">
+// Fotografa gli spettatori (stesso modello dei giocatori) in 4 pose: seduto, seduto di tre quarti, in piedi a braccia alte, in piedi che applaude.
+// Uscite: window.OUT = {color, mask} (dataURL webp). mask = zona della maglia, colorata poi a caso per ogni spettatore.
+import * as THREE from 'three'; import * as C from '../src/characters.js'; import { Rig, qEuler } from '../src/rig.js';
+const CW = 192, CH = 256, N = 16, R = 4, W0 = 1.65, H0 = 2.2, SS = 2;
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(CW * SS, CH * SS); r.setClearColor(0, 0); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+await C.loadCharacters(); const s = new THREE.Scene(); s.add(new THREE.HemisphereLight('#ffffff', '#c49a68', 2.2)); const d = new THREE.DirectionalLight('#fff6e8', 2.2); d.position.set(.6, 2, 3); s.add(d); const d2 = new THREE.DirectionalLight('#dfe8ff', .8); d2.position.set(-2, 3, 1); s.add(d2);
+const P = [
+  { gender: 'm', race: 'caucasian', tone: 1, hair: 'corto', hairColor: 2, beard: 'ombra', build: .3 }, { gender: 'f', race: 'caucasian', tone: 1, hair: 'lungo', hairColor: 5, beard: 'no', height: 1.7 }, { gender: 'm', race: 'african', tone: 7, hair: 'sfumato', beard: 'corta' }, { gender: 'm', race: 'asian', tone: 2, hair: 'mosso', beard: 'no', glasses: 'vista' },
+  { gender: 'f', race: 'african', tone: 6, hair: 'afro', beard: 'no', height: 1.7 }, { gender: 'm', race: 'caucasian', tone: 2, hair: 'pelato', beard: 'piena', hairColor: 3, build: .9 }, { gender: 'f', race: 'asian', tone: 1, hair: 'caschetto', beard: 'no', height: 1.66 }, { gender: 'm', race: 'mix', tone: 4, hair: 'mosso', hairColor: 1, beard: 'corta' },
+  { gender: 'm', race: 'caucasian', tone: 0, hair: 'ciuffo', hairColor: 8, beard: 'corta', glasses: 'vista', build: .6 }, { gender: 'f', race: 'mix', tone: 3, hair: 'coda', hairColor: 1, beard: 'no', height: 1.7 }, { gender: 'm', race: 'african', tone: 8, hair: 'rasato', beard: 'ombra', build: .4 }, { gender: 'f', race: 'caucasian', tone: 2, hair: 'lungo', hairColor: 1, beard: 'no', height: 1.72, glasses: 'vista' },
+  { gender: 'm', race: 'caucasian', tone: 3, hair: 'corto', hairColor: 0, beard: 'piena' }, { gender: 'f', race: 'african', tone: 5, hair: 'caschetto', hairColor: 0, beard: 'no', height: 1.7 }, { gender: 'm', race: 'asian', tone: 3, hair: 'ciuffo', hairColor: 0, beard: 'no', build: -.4 }];
+const cam = new THREE.OrthographicCamera(-W0 / 2, W0 / 2, H0, 0, .1, 20), out = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = CW * N; c.height = CH * R; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return x; });
+const TR = ['#20242c', '#2c3850', '#3a3a3c', '#1a1a1d', '#4a4438'], unlit = (c) => new THREE.MeshBasicMaterial({ color: c, side: 2, toneMapped: false });
+const seat = new THREE.Group(), sm = new THREE.MeshStandardMaterial({ color: '#191b20', roughness: .7 }); for (const [w, h, dd, x, y, z] of [[.48, .52, .06, 0, .78, -.26], [.46, .07, .44, 0, .44, 0], [.05, .20, .40, .26, .58, 0], [.05, .20, .40, -.26, .58, 0], [.3, .42, .1, 0, .21, -.1]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), sm); m.position.set(x, y, z); seat.add(m); } s.add(seat);
+// maniche e pantaloni: pezzi del corpo "gonfiati" di qualche millimetro
+function dress(ch, long, tr) {
+  const body = ch.meshes.find(m => m.name === 'body'), g = body.geometry, nb = ch.bones.map(b => b.name), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, P = g.attributes.position, Nn = g.attributes.normal;
+  const mk = (re, off, color, name) => { const w = new Float32Array(P.count); for (let i = 0; i < P.count; i++) for (let k = 0; k < 4; k++) if (re.test(nb[si.getComponent(i, k)])) w[i] += sw.getComponent(i, k); const q = P.clone(); for (let i = 0; i < P.count; i++) q.setXYZ(i, P.getX(i) + Nn.getX(i) * off, P.getY(i) + Nn.getY(i) * off, P.getZ(i) + Nn.getZ(i) * off);
+    const ix = [], I = g.index; for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2); if (w[a] + w[b] + w[c] > 1.35) ix.push(a, b, c); } const G = new THREE.BufferGeometry(); for (const n of ['normal', 'uv', 'skinIndex', 'skinWeight']) if (g.attributes[n]) G.setAttribute(n, g.attributes[n]); G.setAttribute('position', q); G.setIndex(ix);
+    const m = new THREE.SkinnedMesh(G, new THREE.MeshStandardMaterial({ color, roughness: .9, side: 2 })); m.bind(ch.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.name = name; ch.root.add(m); ch.meshes.push(m); };
+  mk(long ? /clav|uarm|farm|ftw/ : /clav|uarm/, .011, '#c9c9c9', 'maglia'); mk(/uleg|lleg|hips/, .017, tr, 'calzoni');
+}
+function shoot(i, row, yaw, mask, masks) { cam.position.set(Math.sin(yaw) * 6, 0, Math.cos(yaw) * 6); cam.rotation.set(0, yaw, 0); const old = []; if (mask) { r.toneMapping = 0; s.traverse(o => { if (o.isMesh) { old.push([o, o.material, o.visible]); o.material = unlit(masks.includes(o.name) ? '#fff' : '#000'); if (old.at(-1)[1].alphaTest || /brow|lash/.test(o.name)) { o.material.map = null; o.material.alphaMap = null; if (/brow|lash/.test(o.name)) o.visible = false; } } }); } r.render(s, cam); out[mask ? 1 : 0].drawImage(r.domElement, i * CW, row * CH, CW, CH); if (mask) { old.forEach(([o, m, v]) => { o.material = m; o.visible = v; }); r.toneMapping = THREE.ACESFilmicToneMapping; } }
+for (let i = 0; i < N; i++) {
+  if (i === 15) { for (let row = 0; row < R; row++) { shoot(i, row, row === 1 ? .8 : 0, false); shoot(i, row, row === 1 ? .8 : 0, true, []); } break; }
+  const long = i % 3 !== 1, tr = TR[i % 5], ch = new C.Character({ ...P[i], accColor: '#c9c9c9', socks: 'no', shoeMain: i % 2 ? '#eeeeee' : '#222222', shoeModel: 'classica', shoeSole: '#dddddd', shoeAccent: '#666666', headband: false }, { base: '#c9c9c9', shorts: tr, trim: '#c9c9c9', line: '#c9c9c9', side: '#c9c9c9', sideLine: '#c9c9c9', strim: tr, sline: tr, belt: tr, text: 'rgba(0,0,0,0)', outline: '#000', style: 'liscia', number: '', name: '' }, { quality: 'low', skinSize: 512, kitSize: 256 });
+  ch.meshes.forEach(m => { if (/legsleeve/.test(m.name)) m.material.color.set(tr); if (m.name === 'shorts') { m.material.map = null; m.material.color.set(tr); } if (m.name === 'jersey') { m.material.map = null; m.material.color.set('#c9c9c9'); } }); dress(ch, long, tr); s.add(ch.root); const rig = new Rig(ch), p = rig.pose, S = ch.scaleK, masks = ['jersey', 'maglia'];
+  for (let row = 0; row < R; row++) {
+    const sit = row < 2, a = i * 1.7; seat.visible = true; seat.position.z = sit ? 0 : -.35;
+    p.hip.set(0, sit ? .60 : rig.hipY - .03, sit ? -.10 : .05); qEuler(p.hipR, sit ? -.12 : 0, 0, 0); p.sp = sit ? .22 + .14 * Math.sin(a) : -.04; p.sy = .12 * Math.sin(a * 2); p.sr = .05 * Math.sin(a * 3); p.hy = .2 * Math.sin(a * 1.3); p.hp = -.05; p.hr = .08 * Math.sin(a * 2.2);
+    for (const q of ['L', 'R']) { const g = q === 'L' ? 1 : -1; Object.assign(p.foot[q], { yaw: g * .2, pitch: 0, out: .15 }); p.foot[q].p.set(g * (sit ? .17 + .05 * Math.sin(a) : .15), 0, sit ? .36 + .08 * Math.sin(a + g) : .02); }
+    rig.torso(); for (const q of ['L', 'R']) { const g = q === 'L' ? 1 : -1, h = p.hand[q], sh = rig.P['uarm' + q]; h.o = 0; h.pole.set(g * .8, -.6, -.4); h.curl = .3; h.roll = 0;
+      if (sit) { const k = i % 4; if (k === 0) h.p.set(g * .16, .74, .30); else if (k === 1) h.p.set(g * .05, .95, .34); else if (k === 2) h.p.set(g * .20, .72, .22); else h.p.set(g * .07, q === 'L' ? .98 : 1.28, q === 'L' ? .16 : .22); }
+      else if (row === 2) { const k = i % 3; h.p.set(sh.x + g * (.10 + .10 * (k === 1)), sh.y + (k === 2 && q === 'L' ? .1 : .50), sh.z + (k === 2 && q === 'L' ? .45 : .12)); h.pole.set(g, 0, -.2); h.curl = k ? .9 : .1; } else { h.p.set(g * .05, 1.46 - .1 * (i % 2), .36); h.pole.set(g, -.6, 0); h.curl = .1; h.roll = -1.2; } }
+    rig.limbs(); ch.root.rotation.y = 0; shoot(i, row, row === 1 ? .8 : 0, false); shoot(i, row, row === 1 ? .8 : 0, true, masks);
+  }
+  s.remove(ch.root); ch.dispose();
+}
+document.body.append(out[0].canvas, out[1].canvas); window.OUT = { color: out[0].canvas.toDataURL('image/webp', .86), mask: out[1].canvas.toDataURL('image/webp', .7) }; window.READY = 1;
+</script>

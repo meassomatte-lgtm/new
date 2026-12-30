@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Palasport 3 contro 3</title>
+<meta name="claude:search" content="Gioco di basket in 3D, tre contro tre a tutto campo contro i bot, in un palazzetto con pubblico, maxischermo e luci. Si crea il proprio giocatore, si sceglie una di dieci squadre e si gioca con cambi di mano, virata, finta e tiro a tempo, da tastiera, gamepad o touch. Simile ai giochi NBA in stile simulazione arcade.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0908">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Palasport">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="Campo da basket in 3D"></canvas>
+<div id="fade"></div>
+
+<div id="load"><h1>Palasport</h1><p id="loadt">Apro il palazzetto…</p><div class="bar"><i id="loadb"></i></div></div>
+
+<main id="menu" hidden></main>
+<button id="full" class="ico" aria-label="Schermo intero" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+
+<section id="hud" hidden>
+  <div id="bug"><span class="t a"><img alt=""><b></b></span><span class="k"><b id="clk">0:00</b><small id="per"></small></span><span class="t b"><b></b><img alt=""></span><span id="sc">24</span></div>
+  <button id="pause" class="ico" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div id="msg" aria-live="polite"><b></b><span></span></div>
+  <div id="meter"><i class="z"></i><i class="f"></i></div><div id="tim"></div>
+  <div id="tag"></div>
+  <div id="hint"></div>
+  <div id="stats" hidden></div>
+  <div id="pres" hidden></div>
+</section>
+
+<section id="touch" hidden>
+  <div id="zone"></div><div id="base"><div id="knob"></div></div>
+  <div class="att">
+    <button data-k="tiro" class="big">Tiro</button><button data-k="passa">Passa</button><button data-k="finta">Finta</button>
+    <button data-k="front">Frontale</button><button data-k="legs">Gambe</button><button data-k="back">Schiena</button><button data-k="spin">Virata</button><button data-k="hesi">Esita</button><button data-k="blocco">Blocco</button>
+  </div>
+  <div class="dif">
+    <button data-k="tiro" class="big">Salta</button><button data-k="front">Ruba</button><button data-k="difendi">Difendi</button><button data-k="passa" class="call">Chiama palla</button>
+  </div>
+</section>
+<div id="turn"><p>Gira il telefono in orizzontale: il campo si vede molto meglio.</p><button id="turnx">Gioca così</button></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
