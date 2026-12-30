@@ -1,5 +1,5 @@
 // Simulazione 3 contro 3. Nessuna grafica: passo fisso 1/60, ingressi -> stato + eventi.
-import { COURT as C, BALL_R, G, MOVES, SHOT, PASS_REL, PASS_D, clamp, lerp, ss, wrap, hyp, ballLocal, toWorld, toLocal, dribbleShape, isThree } from './moves.js';
+import { COURT as C, BALL_R, G, MOVES, SHOT, PASS_REL, PASS_D, clamp, lerp, ss, wrap, hyp, ballLocal, toWorld, toLocal, dribbleShape, isThree, DUNKS, dunkNeed, dunkLift } from './moves.js';
 import { stepBall, planShot, SUB, DT } from './ball.js';
 import { think } from './ai.js';
 
@@ -20,7 +20,7 @@ export class Sim {
     this.user = this.players.find(p => p.user) || null;
     this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, st: 'dead', holder: null, last: 0, lastP: null, shot: null, spin: 0 };
     this.score = [0, 0]; this.fouls = [0, 0]; this.q = 1; this.clock = this.cfg.mode === 'quarti' ? this.cfg.qlen : 0; this.sc = 24; this.side = 1; this.poss = 0; this.arrow = 0; this.byQ = [[], []];
-    this.assist = { p: null, t: -9 }; this.over = false; this.free = this.cfg.mode === 'libero'; this.screen = null; if (this.free) this.setFree(true); else this.setTip();
+    this.assist = { p: null, t: -9 }; this.pin = null; this.pinT = this.scrT = -9; this.over = false; this.free = this.cfg.mode === 'libero'; this.screen = null; if (this.free) this.setFree(true); else this.setTip();
   }
   emit(type, o = {}) { this.ev.push({ type, ...o }); }
   dir(team) { return (team === 0 ? -1 : 1) * this.side; }
@@ -106,17 +106,31 @@ export class Sim {
     const a = p.act; if (this.holder !== p || p.y > 0) return false; if (a && !(a.kind === 'catch' || (a.kind === 'move' && a.t / a.d > (a.n === 'step' ? .55 : .62)))) return false;
     const d = this.dHoop(p), hp = this.hoop(p.team), ux = (hp.x - p.x) / (d || 1), uz = (hp.z - p.z) / (d || 1), vt = p.vx * ux + p.vz * uz, sp = hyp(p.vx, p.vz), b0 = this.grab(p), dir = this.dir(p.team), behind = p.z * dir > C.HOOP + .25;
     this.endMove(p); p.dribbling = false; const g = this.guard(p);
-    if (d < 4.1 && (vt > 1.9 || (d < 1.9 && sp > 1)) && !p.used) {
+    if ((d < 4.1 && (vt > 1.9 || (d < 1.9 && sp > 1)) || this.dunkOk(p, cmd.spr)) && !p.used) {
       const front = this.opps(p).some(q => { const e = hyp(q.x - p.x, q.z - p.z), k = ((q.x - p.x) * ux + (q.z - p.z) * uz); return e < 1.5 && k > .25 && e * e - k * k < .30; });
-      const need = 3.26 - p.h * 1.30, vmax = 2.6 + 1.9 * p.r.dnk; const canDunk = p.r.dnk > .42 && d > 1.05 && d < 3.9 && vt > 2.8 && !front && !behind && p.st > .22 && vmax * vmax / (2 * G) > need + .05;
-      const u = [-ux, -uz], tk = Math.min(d - .05, canDunk ? 1.75 : 1.85), P1 = [hp.x + u[0] * tk, hp.z + u[1] * tk]; if (behind) P1[1] = Math.min(p.z * dir, C.HOOP + .2) * dir;
+      const need = dunkNeed(p.h), canDunk = !!this.dunkOk(p, cmd.spr) && (!front || (p === this.user ? cmd.spr : this.rnd() < p.r.dnk * .55)), style = canDunk && this.dunkStyle(p, front, vt);
+      const u = [-ux, -uz], tk = Math.min(d - .05, canDunk ? lerp(1.55, 2.15, ss(sp, 4, 7)) : 1.85), P1 = [hp.x + u[0] * tk, hp.z + u[1] * tk]; if (behind) P1[1] = Math.min(p.z * dir, C.HOOP + .2) * dir;
       const end = canDunk ? .50 : 1.0; const P2 = [hp.x + u[0] * end, hp.z + u[1] * end]; if (P2[1] * dir > C.HOOP + .12) P2[1] = dir * (C.HOOP + .12);
-      const tj = clamp(hyp(P1[0] - p.x, P1[1] - p.z) / Math.max(4.2, sp), .16, .60), vy = canDunk ? Math.sqrt(2 * G * (need + .10)) : 3.45, side = p.x * dir > .15 ? 1 : p.x * dir < -.15 ? -1 : p.hand;
-      p.act = { n: canDunk ? 'dunk' : 'layup', kind: 'fin', t: 0, tj, vy, rel: tj + (canDunk ? vy / G : .27), d: tj + 2 * vy / G + (canDunk ? .45 : .12), side: canDunk ? -1 : side, b0, P0: [p.x, p.z], V0: [p.vx, p.vz], P1, P2 };
+      const tj = clamp(hyp(P1[0] - p.x, P1[1] - p.z) / Math.max(4.2, sp), .16, .60), vy = canDunk ? Math.sqrt(2 * G * (need + .10 + DUNKS[style].up)) : 3.45, side = p.x * dir > .15 ? 1 : p.x * dir < -.15 ? -1 : p.hand;
+      p.act = { n: canDunk ? 'dunk' : 'layup', kind: 'fin', t: 0, tj, vy, rel: tj + (canDunk ? vy / G : .27), d: tj + 2 * vy / G + (canDunk ? .11 + DUNKS[style].hang : .12), side: canDunk ? -1 : side, style, b0, P0: [p.x, p.z], V0: [p.vx, p.vz], P1, P2 };
       p.st = Math.max(0, p.st - (canDunk ? .10 : .05)); return true;
     }
     p.act = { n: 'shoot', kind: 'shot', t: 0, d: 1.12, b0, held: true, relT: 0, done: false, v0: sp, stepb: a && a.n === 'step', three: isThree(p.x, p.z, dir) };
     return true;
+  }
+  /** Si puo' schiacciare da qui, adesso? Serve elevazione, fiato e rincorsa; i lunghi ci arrivano anche da fermi sotto canestro. */
+  dunkOk(p, spr) {
+    if (this.holder !== p || p.y > 0 || p.used) return false; const d = this.dHoop(p), hp = this.hoop(p.team), vt = (p.vx * (hp.x - p.x) + p.vz * (hp.z - p.z)) / (d || 1), dir = this.dir(p.team); if (p.z * dir > C.HOOP + .25 || p.st < .12) return false;
+    const x = dunkLift(p.r.dnk, p.st) - dunkNeed(p.h); return x > .03 && ((d > .75 && d < (spr ? 4.5 : 3.9) && vt > (d < 2.2 ? 1.6 : 2.5)) || (x > .28 && d < 1.7));
+  }
+  dunkStyle(p, front, vt) {
+    const c = this.contest(p), x = dunkLift(p.r.dnk, p.st) - dunkNeed(p.h), dir = this.dir(p.team), under = Math.abs(p.x) > (C.HOOP - p.z * dir) * 1.25 && x > .12, r = this.rnd(); if (vt < 2) return 'two'; if (under && c < .5) return 'rev'; if (front || c > .45) return r < .5 ? 'two' : 'one';
+    if (x > .24 && vt > 3.6 && c < .2 && r < .34) return 'mill'; if (x > .13 && r < .64) return 'toma'; return r < .82 ? 'two' : 'one';
+  }
+  /** Allo stacco: chi e' piantato davanti a chi schiaccia viene spostato, o finisce nel poster. */
+  poster(p, a) {
+    for (const q of this.opps(p)) { const ax = a.P2[0] - p.x, az = a.P2[1] - p.z, l = ax * ax + az * az || 1, u = clamp(((q.x - p.x) * ax + (q.z - p.z) * az) / l, 0, 1), d = hyp(p.x + ax * u - q.x, p.z + az * u - q.z); if (d > .72 || u < .2 || (q.act && q.act.n === 'fall')) continue; a.over = q.id;
+      if (!(q.y > 0) && this.rnd() < clamp(.45 + .7 * (p.r.dnk - q.r.blk) + .3 * (p.r.str - q.r.str), .1, .9)) { const n = hyp(ax, az) || 1; q.act = this.rnd() < .25 * p.r.dnk ? { n: 'fall', t: 0, d: 1.55 } : { n: 'stag', t: 0, d: .7, dx: ax / n * .8, dz: az / n * .8 }; q.ai.jumpAt = 0; } }
   }
   meter(p = this.user) {   // per la barra di tiro
     const a = p && p.act; if (!a || a.kind !== 'shot') return null; const w = this.window(p, a);
@@ -152,11 +166,11 @@ export class Sim {
     const make = this.rnd() < clamp(pct, .01, .99); a.timing = tim; a.done = true;
     b.x = w[0]; b.y = w[1]; b.z = w[2]; b.holder = null; b.st = 'shot'; b.last = p.team; b.lastP = p;
     let v, made;
-    if (a.n === 'dunk') { b.x = 0; b.z = dir * C.HOOP; b.y = 3.34; if (make) { v = [0, -6.2, 0]; made = true; p.hang = .34; } else { b.x = .20; b.y = 3.36; v = [(this.rnd() - .5) * 4, 2.6, -dir * (2.4 + this.rnd() * 2)]; made = false; } }
+    if (a.n === 'dunk') { b.x = 0; b.z = dir * C.HOOP; b.y = 3.34; if (make) { v = [0, -6.2, 0]; made = true; p.hang = DUNKS[a.style].hang; if (a.over !== undefined || c > .68) { const q = a.over !== undefined ? this.players[a.over] : this.nearest(p, this.opps(p)).p; if (q) this.emit('poster', { pid: p.id, on: q.id }); } } else { b.x = .20; b.y = 3.36; v = [(this.rnd() - .5) * 4, 2.6, -dir * (2.4 + this.rnd() * 2)]; made = false; } }
     else {
       const d = hyp(w[0], w[2] - dir * C.HOOP), bank = a.n === 'layup' && Math.abs(w[0]) > .16 && w[2] * dir < C.HOOP + .1; const r = planShot(w, dir, make, this.rnd, { bank, th: a.n === 'layup' ? 1.12 : undefined, bad: clamp(Math.abs(e) * 5, 0, 1), air: tim[0] === 'v' && !make && this.rnd() < .22 }); v = r.v; made = r.made;
     }
-    b.vx = v[0]; b.vy = v[1]; b.vz = v[2]; b.shot = { p, team: p.team, three, ft: a.n === 'ft', made, pct, timing: tim, contest: c, type: a.n, t: 0, d: this.dHoop(p), hit: false, tried: new Set(), foul: a.foul || null, x: p.x, z: p.z };
+    b.vx = v[0]; b.vy = v[1]; b.vz = v[2]; b.shot = { p, team: p.team, three, ft: a.n === 'ft', made, pct, timing: tim, contest: c, type: a.n, style: a.style, t: 0, d: this.dHoop(p), hit: false, tried: new Set(), foul: a.foul || null, x: p.x, z: p.z };
     if (a.n !== 'ft') { /* i tiri si contano quando si sa se c'e' fallo */ }
     this.emit('shot', { pid: p.id, kind: a.n, three, timing: tim, contest: c, e, ft: a.n === 'ft' });
   }
@@ -181,7 +195,7 @@ export class Sim {
   step(userCmd) {
     this.ev = []; this.t += DT; this.pt += DT; const P = this.players, b = this.ball;
     for (const p of P) { p.cmd = p === this.user && !p.auto ? (userCmd || NOCMD) : think(this, p, DT); if (p.cool > 0) p.cool -= DT; }
-    const U = this.user, uc = U && U.cmd; if (uc && uc.screen && this.holder === U && !this.screen && this.phase === 'live') { const m = this.mates(U).sort((x, y) => y.r.str - x.r.str || hyp(x.x - U.x, x.z - U.z) - hyp(y.x - U.x, y.z - U.z))[0]; if (m) { this.screen = { by: m, for: U, side: -U.hand, t: 0 }; this.emit('screen', { pid: m.id }); } } if (this.screen && this.holder !== this.screen.for) this.screen = null;
+    const U = this.user, uc = U && U.cmd; if (uc && uc.screen && this.holder === U && !this.screen && this.phase === 'live') { const m = this.mates(U).sort((x, y) => y.r.str - x.r.str || hyp(x.x - U.x, x.z - U.z) - hyp(y.x - U.x, y.z - U.z))[0]; if (m) { this.screen = { by: m, for: U, side: -U.hand, t: 0 }; this.scrT = this.t; this.emit('screen', { pid: m.id }); } } if (this.screen && this.holder !== this.screen.for) this.screen = null;
     this.phaseStep(); for (const p of P) this.playerStep(p); this.collide(); this.ballStep(); this.rules();
     return this.ev;
   }
@@ -239,7 +253,7 @@ export class Sim {
           if (!a.done && a.t >= SHOT.max) { if (a.held) a.relT = a.t; a.held = false; }
           if (!a.done && !a.held && a.t >= SHOT.min && a.t >= Math.min(a.relT, SHOT.max)) this.release(p);
         }
-      } else if (a.kind === 'fin') this.finishStep(p, a), ctrl = 0, yawT = a.t < a.rel ? toHoop : null, yawR = 9;
+      } else if (a.kind === 'fin') this.finishStep(p, a), ctrl = 0, yawT = a.t < a.rel ? toHoop + (a.style === 'rev' && a.t > a.tj - .06 ? Math.PI : 0) : null, yawR = a.style === 'rev' ? 13 : 9;
       else if (a.kind === 'pass') { ctrl = a.air ? 0 : .45; yawT = Math.abs(wrap(a.yawT - p.yaw)) > 1.2 ? a.yawT : null; yawR = 14; if (!a.done && a.t >= PASS_REL) this.throwPass(p); }
       else if (a.n === 'fake') { ctrl = .06; yawT = toHoop; }
       else if (a.n === 'steal') { ctrl = .55; if (!a.done && a.t > .13) { a.done = true; this.trySteal(p); } }
@@ -260,7 +274,7 @@ export class Sim {
     // vicino alle righe si frena in anticipo: niente muro invisibile
     const kin = a && a.kind === 'fin', wall = !kin && !(this.inb && this.inb.p === p && (this.phase === 'inbound' || this.phase === 'made')), mX = has ? .28 : -.25;
     if (wall) for (const [n, L] of [['x', C.HW - mX], ['z', C.HL - mX]]) { const s = p[n] < 0 ? -1 : 1, o = p['v' + n] * s, mx = Math.max(0, (L - p[n] * s) * 6.5); if (o > mx) p['v' + n] -= s * (o - mx) * (p.y > 0 ? .35 : .55); }
-    if (p.y > 0 || p.vy > 0) { if (p.hang > 0) { p.hang -= DT; p.vy = 0; } else { p.vy -= G * DT; p.y += p.vy * DT; } if (p.y <= 0) { p.y = 0; p.vy = 0; this.emit('land', { pid: p.id }); } }
+    if (p.y > 0 || p.vy > 0) { if (p.hang > 0) { p.hang -= DT; p.vy = 0; if (a && a.n === 'dunk') p.y += (Math.max(.3, 3.12 - 1.24 * p.h) - p.y) * (1 - Math.exp(-8 * DT)); } else { p.vy -= G * DT; p.y += p.vy * DT; } if (p.y <= 0) { p.y = 0; p.vy = 0; this.emit('land', { pid: p.id }); } }
     if (!(a && a.kind === 'fin' && a.t < a.rel)) { p.x += p.vx * DT; p.z += p.vz * DT; }
     const sp = hyp(p.vx, p.vz); p.st = clamp(p.st + (sprint && sp > 4 ? -.050 : sp > 2.5 ? .018 : .055) * DT * (p.stance ? .4 : 1), 0, 1);
     // limiti del campo
@@ -290,7 +304,7 @@ export class Sim {
   finishStep(p, a) {
     const t = a.t; if (t < a.rel) { // la rincorsa curva partendo dalla velocita' che avevo
       const D1 = a.tj, D2 = a.rel - a.tj, H = (A, B, m0, m1, T, D) => { const q = 1 - T; return A * q * q * (1 + 2 * T) + B * T * T * (3 - 2 * T) + m0 * D * T * q * q - m1 * D * T * T * q; }, P = (i) => { const s1 = (a.P1[i] - a.P0[i]) / D1, s2 = (a.P2[i] - a.P1[i]) / D2, m = s1 * .65 + s2 * .35; return t < D1 ? H(a.P0[i], a.P1[i], lerp(a.V0[i], s1, .12), m, t / D1, D1) : H(a.P1[i], a.P2[i], m, s2 * .75, (t - D1) / D2, D2); }; const nx = P(0), nz = P(1); p.vx = clamp((nx - p.x) / DT, -9, 9); p.vz = clamp((nz - p.z) / DT, -9, 9); p.x = nx; p.z = nz;
-      if (!a.jumped && t >= a.tj) { a.jumped = true; p.vy = a.vy; p.y = .001; this.emit('jump', { pid: p.id }); }
+      if (!a.jumped && t >= a.tj) { a.jumped = true; p.vy = a.vy; p.y = .001; this.emit('jump', { pid: p.id }); if (a.n === 'dunk') this.poster(p, a); }
     } else { if (!a.done) { if (this.holder === p) this.release(p); a.done = true; } const f = Math.exp(-(a.n === 'dunk' && (p.hang > 0 || t < a.rel + .1) ? 20 : t < a.rel + .12 ? 6 : 3) * DT); p.vx *= f; p.vz *= f; }
   }
   duel(p, a) {
@@ -357,7 +371,7 @@ export class Sim {
     if (sh && sh.ft) { this.score[team]++; p.stats.pts++; p.stats.ftm++; p.stats.fta++; this.emit('score', { team, pts: 1, pid: p.id, ft: true }); sh.res = true; return; }
     if (sh && sh.three) pts = 3; this.score[team] += pts; p.stats.pts += pts; p.stats.fgm++; p.stats.fga++; if (pts === 3) { p.stats.tpm++; p.stats.tpa++; }
     if (this.assist.p && this.assist.p !== p && this.assist.p.team === team && this.assist.to === p && this.t - this.assist.t < 5) { this.assist.p.stats.ast++; }
-    this.emit('score', { team, pts, pid: p.id, kind: sh ? sh.type : 'tap', clean: sh && !sh.hit, foul: !!(sh && sh.foul), ast: this.assist.p && this.assist.to === p && this.t - this.assist.t < 5 ? this.assist.p.id : -1 }); this.assist = { p: null, t: -9 };
+    this.emit('score', { team, pts, pid: p.id, kind: sh ? sh.type : 'tap', style: sh && sh.style, clean: sh && !sh.hit, foul: !!(sh && sh.foul), ast: this.assist.p && this.assist.to === p && this.t - this.assist.t < 5 ? this.assist.p.id : -1 }); this.assist = { p: null, t: -9 };
     const win = this.cfg.mode === 'punti' && this.score[team] >= this.cfg.target; const foul = sh && sh.foul; b.shot = null; b.st = 'loose'; if (win) return this.finish();
     if (this.clock <= 0 && this.cfg.mode === 'quarti') return;
     if (foul) { this.dead(team, 0, 0, 'Canestro e fallo!', { ft: p, n: 1, sub: 'Tiro libero aggiuntivo' }); return; }

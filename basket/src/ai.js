@@ -67,17 +67,20 @@ function handler(S, p, c, dt) {
     const tx = clamp(p.x * .7, -3, 3); go(c, p, tx, dir * 4, { full: true, spr: g.d < 3 || S.opps(p).filter(q => q.z * dir > p.z * dir).length < 3 }); avoid(S, p, c, g); if (g.d < 1.3 && S.rnd() < .02) c.move = pick(S, p); return c;
   }
   const att = U && p.team !== U.team ? S.D.att : 1; const think = A.t <= 0; if (think) A.t = (.13 + S.rnd() * .10) * (2 - Math.min(1, att)); if (A.drive > 0) A.drive -= dt;
+  const sr = S.screen; if (sr && sr.for === p) { // pick and roll: aspetta il blocco, poi ci passa accanto spalla a spalla
+    if (!sr.set) { if (g.d > 2.2 && okShot(S, p, d)) return shootNow(S, p, c); if (sr.t < 2.4) { A.use = 0; c.stance = g.d < 1.3; const s = sr.side, l = [Math.cos(p.yaw), -Math.sin(p.yaw)]; c.mx = -l[0] * s * .16; c.mz = -l[1] * s * .16; return c; } } else if ((A.use = (A.use || 0) + dt) < 1.0 && A.use >= .10) { const B = sr.by, q = g.p || B, ax = B.x - q.x, az = B.z - q.z, l = hyp(ax, az) || 1, wx = B.x + ax / l * .72, wz = B.z + az / l * .72, e = hyp(wx - p.x, wz - p.z); if (e < .55 || S.dHoop(p) < S.dHoop(B) - .1) { A.use = 9; A.drive = 1.5; } else { c.mx = (wx - p.x) / e; c.mz = (wz - p.z) / e; c.spr = true; return c; } } else if (A.use < .10) return c; }
   const three = isThree(p.x, p.z, dir), pct = S.shotPct(p), ev = pct * (three ? 3 : 2), thr = lerp(.55, 1.06, ss(sc, 1.5, 15)) + (A.hold < .6 && g.d > 1.9 ? -.10 : 0), okD = d < 8.4;
   if (late && d < 12 && (sc < 1.6 || S.clock < 1.5 && S.cfg.mode === 'quarti')) return shootNow(S, p, c);
   if (A.drive > 0) { // penetrazione in corso
     const v = drive(S, p, g, hp); c.mx = v[0]; c.mz = v[1]; c.spr = true;
+    if (d < 4.3 && S.dunkOk(p, true) && S.contest(p) < .3 + .4 * p.r.dnk) { c.shoot = true; A.rel = SHOT.rel; return c; }
     if (d < 3.7 && hyp(p.vx, p.vz) > 2.4) { const con = S.contest(p); if (con > .62 && think) { const m = open(S, p)[0]; if (m && m.v > .78 && S.rnd() < .7) { c.pass = m.q.id; return c; } } if (d < 3.3 || con < .4) { c.shoot = true; A.rel = SHOT.rel; return c; } }
     if (d < 1.5) { return shootNow(S, p, c); }
     const help = S.opps(p).filter(q => S.dHoop(q, p.team) < d - .2 && hyp(q.x - p.x, q.z - p.z) < 1.7).length; if (think && help >= 1) { const m = open(S, p)[0]; if (m && m.v > .85) { c.pass = m.q.id; return c; } if (d < 5.5 && help >= 2 && S.rnd() < .25) return shootNow(S, p, c); if (S.rnd() < .16 * p.r.hnd && g.d < 1.4) { c.move = S.rnd() < .4 ? 'spin' : pick(S, p); return c; } if (S.rnd() < .10) A.drive = 0; } return c;
   }
   if (think) {
     if (okD && g.d > (three ? 1.6 - (sc < 7 ? .6 : 0) + (sc > 17 ? .4 : 0) : 1.0) && ev > thr) { return shootNow(S, p, c); }
-    const m = open(S, p)[0]; if (m && A.hold > .5 && m.v > Math.max(ev, .72) + (m.q === um ? -.12 : .06) && S.rnd() < (m.q === um ? .75 : .32)) { c.pass = m.q.id; if (S.rnd() < .45) A.cut = 1.5; return c; }
+    const m = open(S, p)[0]; if (m && A.hold > .5 && m.v > Math.max(ev, .72) + (m.q === um ? -.12 : .06) && S.rnd() < (m.q === um ? .75 : .32)) { c.pass = m.q.id; if (S.rnd() < .62) A.cut = 1.5; return c; }
     if (A.hold > 2.6 && m && S.rnd() < .18 && m.v > .35) { c.pass = m.q.id; if (S.rnd() < .5) A.cut = 1.5; return c; }
     const free = lane(S, p.x, p.z, hp.x, hp.z, S.opps(p), .08); if (d < 10.5 && free > .6 && S.rnd() < .6 * att && p.st > .15) { A.drive = 1.4; return c; }
     if (d < 9.6 && g.d < 2.1 && p.st > .18 && S.rnd() < (.17 + .24 * p.r.hnd) * (.4 + .6 * att)) { c.move = pick(S, p, d); return c; }
@@ -92,6 +95,7 @@ function drive(S, p, g, hp) { // direzione verso il ferro aggirando il difensore
   let dx = hp.x - p.x, dz = hp.z - p.z; const d = hyp(dx, dz) || 1; dx /= d; dz /= d; for (const q of S.opps(p)) { const ex = q.x - p.x, ez = q.z - p.z, e = hyp(ex, ez); if (e > 2.3 || e < .01) continue; const f = (ex * dx + ez * dz) / e; if (f < .1) continue; const side = Math.sign(ex * dz - ez * dx) || 1, k = (2.3 - e) / 2.3 * 1.3; dx += -side * dz * k * .9; dz += side * dx * k * .9; } const l = hyp(dx, dz) || 1; return [dx / l, dz / l];
 }
 function pick(S, p, d = 8) { const r = S.rnd(), k = p.r.hnd; if (r < .22) return 'front'; if (r < .42) return 'legs'; if (r < .56) return 'low'; if (r < .56 + .16 * k) return 'back'; if (r < .72 + .10 * k) return 'hesi'; if (r < .90 && d < 8) return 'spin'; return d < 8 && d > 4 ? 'step' : 'front'; }
+const okShot = (S, p, d) => d < 8.2 && S.shotPct(p) * (isThree(p.x, p.z, S.dir(p.team)) ? 3 : 2) > .95;
 function shootNow(S, p, c) { const A = p.ai, s = isThree(p.x, p.z, S.dir(p.team)) ? p.r.thr : p.r.mid; c.shoot = true; A.rel = clamp(SHOT.rel + (S.rnd() + S.rnd() + S.rnd() - 1.5) * lerp(.30, .13, s), .40, .80); return c; }
 /** Compagni ordinati per valore atteso se ricevono ora. */
 function open(S, p) {
@@ -106,16 +110,52 @@ function offBall(S, p, c, dt) {
   if (S.screen && S.screen.by === p) {
     const s = S.screen, u = s.for, q = S.guard(u).p; s.t += dt; if (S.holder !== u || s.t > 4.2) { S.screen = null; p.act = p.act && p.act.n === 'screen' ? null : p.act; } else if (!s.set) {
       const l = [Math.cos(u.yaw), -Math.sin(u.yaw)], tx = q.x + l[0] * s.side * .62, tz = q.z + l[1] * s.side * .62; if (go(c, p, tx, tz, { spr: true, stop: .16, slow: .6, sprD: 1.2 }) < .24 && !p.y) { s.set = S.t; p.act = { n: 'screen', t: 0, d: 2.6 }; S.emit('screen', { pid: p.id }); } return c;
-    } else { const pass = hyp(u.x - p.x, u.z - p.z), beyond = S.dHoop(u) < S.dHoop(p) - .2; if (S.t - s.set > 2.2 || (S.t - s.set > .35 && (beyond || pass > 2.8))) { p.act = null; S.screen = null; A.cut = 1.9; } return c; }
+    } else { const pass = hyp(u.x - p.x, u.z - p.z), beyond = S.dHoop(u) < S.dHoop(p) - .2; if (S.t - s.set > 2.2 || (S.t - s.set > .35 && (beyond || pass > 2.8))) { p.act = null; S.screen = null; if (p.r.thr > .56 && S.rnd() < .6) { const sx = Math.sign(p.x - u.x) || 1; A.spot = [clamp(p.x + sx * 2.2, -6.3, 6.3), hp.z - dir * 6.9]; A.spT = 2.4; A.pop = 1.2; } else A.cut = 1.9; } return c; }
   }
-  if (A.cut > 0) { A.cut -= dt; const far = go(c, p, clamp(p.x * .25, -1, 1), hp.z - dir * .9, { full: true, spr: true, sprD: .8 }); if (far < .9) { A.cut = 0; A.spot = null; } return c; }
+  if (pinPlay(S, p, c, dt, h, hp, dir)) return c;
+  if (h && S.phase === 'live' && free(S, p, c, dt, h, hp, dir)) return c;
+  if (A.cut > 0) { A.cut -= dt; c.openHands = true; const far = go(c, p, clamp(p.x * .25, -1, 1), hp.z - dir * .9, { full: true, spr: true, sprD: .8 }); if (far < .9 || (far < 3 && S.nearest(p, S.opps(p)).d < .8)) { A.cut = 0; A.spot = null; } return c; }
   A.spT = (A.spT || 0) - dt; const ref = h || S.ball;
   if (!A.spot || A.spT <= 0) {
-    A.spT = 1.6 + S.rnd() * 1.8; let best = null, bs = 1e9; const oth = S.mates(p).filter(q => q !== h); const big = p.r.thr < .45;
-    for (const s of SPOTS) { const x = s[0], z = hp.z - dir * s[1]; let v = hyp(x - p.x, z - p.z) * .30; v += 9 / (1 + hyp(x - ref.x, z - ref.z)); for (const q of oth) { const t = q.ai.spot && !q.user ? q.ai.spot : [q.x, q.z]; v += 8 / (.8 + hyp(x - t[0], z - t[1])); } const inside = s[1] < 1.2 && Math.abs(x) < 3 || Math.abs(x) === 2.5; v += inside ? (big ? -1.1 : 2.4) : (big ? 1.0 : 0); v += S.rnd() * 1.6; if (v < bs) { bs = v; best = [x, z]; } } A.spot = best;
+    A.spT = 1.6 + S.rnd() * 1.8; let best = null, bs = 1e9; const oth = S.mates(p).filter(q => q !== h); const big = p.r.thr < .45, opp = S.opps(p);
+    for (const s of SPOTS) { const x = s[0], z = hp.z - dir * s[1]; let v = hyp(x - p.x, z - p.z) * .30; v += 9 / (1 + hyp(x - ref.x, z - ref.z)); for (const q of oth) { const t = q.ai.spot && !q.user ? q.ai.spot : [q.x, q.z]; v += 8 / (.8 + hyp(x - t[0], z - t[1])); } const inside = s[1] < 1.2 && Math.abs(x) < 3 || Math.abs(x) === 2.5; v += inside ? (big ? -1.1 : 2.4) : (big ? 1.0 : 0); v += S.rnd() * 1.6; if (h) { const L = lane(S, h.x, h.z, x, z, opp); v += L < .9 ? 1.9 * (1 - L / .9) : 0; let nd = 9; for (const q of opp) if (q.man !== p) nd = Math.min(nd, hyp(q.x - x, q.z - z)); v -= Math.min(nd, 3) * .45; } if (v < bs) { bs = v; best = [x, z]; } } A.spot = best;
     const g = S.nearest(p, S.opps(p)); if (h && g.p && S.dHoop(p) > 4 && hyp(g.p.x - ref.x, g.p.z - ref.z) < hyp(p.x - ref.x, p.z - ref.z) - .9 && S.rnd() < .34) A.cut = 1.4;
   }
-  const back = p.z * dir < -1; const far = go(c, p, A.spot[0], A.spot[1], { slow: 1.6, stop: .28, spr: back || hyp(A.spot[0] - p.x, A.spot[1] - p.z) > 5, sprD: 2 }); if (far < 1 && S.nearest(p, S.opps(p)).d > 1.6) c.openHands = true; return c;
+  // aggiusta la posizione per dare la linea di passaggio: ci si sposta finche' il portatore ti vede
+  A.lT = (A.lT || 0) - dt; if (h && A.lT <= 0) { A.lT = .28; const opp = S.opps(p), X = A.spot[0], Z = A.spot[1], rx = X - hp.x, rz = Z - hp.z, r = hyp(rx, rz) || 1; let bv = -9, bo = [0, 0]; for (const t of [0, -1, 1, -2, 2]) for (const q of r > 5 ? [0, .5] : [0, 1]) { const ox = -rz / r * t * 1.05 + rx / r * q, oz = rx / r * t * 1.05 + rz / r * q, x = X + ox, z = Z + oz; if (Math.abs(x) > 7.1 || z * dir > 13.6) continue; let nd = 9; for (const e of opp) nd = Math.min(nd, hyp(e.x - x, e.z - z)); let v = Math.min(lane(S, h.x, h.z, x, z, opp), 1.3) * 2.2 + Math.min(nd, 2.6) * .7 - hyp(ox, oz) * .22 - hyp(x - p.x, z - p.z) * .10; if (hyp(x - h.x, z - h.z) < 3) v -= 2; if (A.off && hyp(ox - A.off[0], oz - A.off[1]) < .3) v += .25; if (v > bv) { bv = v; bo = [ox, oz]; } } A.off = bo; } const O2 = h && A.off || [0, 0];
+  const back = p.z * dir < -1; const far = go(c, p, A.spot[0] + O2[0], A.spot[1] + O2[1], { slow: 1.6, stop: .40, spr: back || A.pop > 0 || hyp(A.spot[0] - p.x, A.spot[1] - p.z) > 3.4, sprD: 1.3 }); if (A.pop > 0) A.pop -= dt; if (far < 1 && S.nearest(p, S.opps(p)).d > 1.6) c.openHands = true; return c;
+}
+
+/** Smarcamenti: decide ogni quarto di secondo se tagliare, fare la V, portare un blocco sulla palla o lontano dalla palla. */
+function free(S, p, c, dt, h, hp, dir) {
+  const A = p.ai, d = S.dHoop(p), O = S.opps(p), front = h.z * dir > 2; A.vc = (A.vc || 0) - dt; A.oT = (A.oT || 0) - dt;
+  if (A.v) { // V: un passo deciso verso canestro, poi scatto fuori a prendere la palla
+    const v = A.v; v.t += dt; if (v.t < .56) { go(c, p, v.ix, v.iz, { full: true, stop: .1 }); return true; } if (v.t < 1.35) { const e = go(c, p, v.ox, v.oz, { full: true, spr: true, sprD: .5, stop: .2 }); c.openHands = true; if (e > .25) return true; } A.v = null; A.spot = [v.ox, v.oz]; A.spT = 1.3; return false; }
+  if (!front || A.cut > 0 || A.pop > 0 || A.oT > 0 || p.y) return false; A.oT = .22 + S.rnd() * .1;
+  const g = S.nearest(p, O), dh = S.dHoop(h), gh = S.guard(h), vh = ((hp.x - h.x) * h.vx + (hp.z - h.z) * h.vz) / (dh || 1), driving = vh > 2.6 && dh < 8.5, dB = hyp(h.x - p.x, h.z - p.z), man = O.find(q => q.man === p) || g.p, k = p.r.thr < .45;
+  if (driving) { // qualcuno penetra: ci si sposta dove il passaggio e' libero; il lungo va sul lato opposto del canestro
+    if (A.dr === h.id && S.t - A.drT < 1.1) return false; A.dr = h.id; A.drT = S.t; const sx = -Math.sign(h.x || p.x || 1); if (k || d < 3.4) { A.spot = [sx * 2.0, hp.z - dir * .9]; A.spT = 1.4; } else A.spT = 0; return false; }
+  // back door: il difensore anticipa e lascia libera la strada per il ferro
+  if (man && d > 3.6 && hyp(man.x - h.x, man.z - h.z) < dB - .75 && hyp(man.x - p.x, man.z - p.z) < 2.6 && lane(S, p.x, p.z, hp.x, hp.z, O, .12) > .75 && S.rnd() < .38) { A.cut = 1.35; return false; }
+  // blocco sulla palla: portatore marcato stretto e fermo
+  const M = S.mates(p).find(q => q !== h), best = !M || M.user || p.r.str >= M.r.str; if (best && !S.screen && !S.pin && S.t - S.scrT > (h.user ? 6.5 : 8) && gh.d < 1.9 && dh > 5 && dh < 10.6 && (h.ai.hold > (h.user ? 1.5 : .8) || h.user) && !(h.act && h.act.kind !== 'move') && !driving && S.rnd() < .34) {
+    const l = [Math.cos(h.yaw), -Math.sin(h.yaw)], s = Math.sign((p.x - h.x) * l[0] + (p.z - h.z) * l[1]) || 1; S.screen = { by: p, for: h, side: s, t: 0 }; S.scrT = S.t; h.ai.use = 0; if (h.user) S.emit('screenCall', { pid: p.id }); return false; }
+  // blocco lontano dalla palla per il compagno marcato (anche per te)
+  if (M && !S.screen && !S.pin && S.t - S.pinT > 7 && p.r.str >= M.r.str - .12 && S.dHoop(M) < 9.5 && hyp(M.x - p.x, M.z - p.z) < 7 && S.nearest(M, O).d < 1.6 && !(M.ai.cut > 0) && !M.ai.v && S.rnd() < .22) { const q = S.nearest(M, O).p; S.pin = { by: p, for: M, on: q, t: 0, side: Math.sign(h.x - M.x) || 1 }; S.pinT = S.t; return false; }
+  if (g.d < 1.45 && d > 4.6 && dB < 9.5 && A.vc <= 0 && S.rnd() < .42) { const l = hyp(hp.x - p.x, hp.z - p.z) || 1, ix = p.x + (hp.x - p.x) / l * 1.7, iz = p.z + (hp.z - p.z) / l * 1.7; let ox = p.x + (h.x - p.x) * .16, oz = p.z + (h.z - p.z) * .16; const e = hyp(ox - hp.x, oz - hp.z); if (!k && e < 7.0) { ox = hp.x + (ox - hp.x) / e * 7.45; oz = hp.z + (oz - hp.z) / e * 7.45; } A.v = { t: 0, ix, iz, ox: clamp(ox, -6.9, 6.9), oz }; A.vc = 4.2; return free(S, p, c, dt, h, hp, dir); }
+  return false;
+}
+/** Blocco lontano dalla palla: chi blocca va sul difensore del compagno, che poi esce spalla a spalla verso la palla. */
+function pinPlay(S, p, c, dt, h, hp, dir) {
+  const s = S.pin; if (!s || (s.by !== p && s.for !== p)) return false; const A = p.ai, B = s.by, F = s.for, q = s.on; if (p === B) s.t += dt; const end = () => { if (B.act && B.act.n === 'screen') B.act = null; S.pin = null; };
+  if (!h || h === F || h === B || S.phase !== 'live' || s.t > 3.6 || h.team !== p.team) { end(); return false; }
+  if (p === B) {
+    if (!s.set) { const dx = h.x - F.x, dz = h.z - F.z, l = hyp(dx, dz) || 1, tx = q.x + dx / l * .60, tz = q.z + dz / l * .60; if (go(c, p, tx, tz, { spr: true, sprD: 1.2, slow: .6, stop: .16 }) < .30 && !p.y) { s.set = S.t; p.act = { n: 'screen', t: 0, d: 1.8 }; S.emit('screen', { pid: p.id }); } return true; }
+    if (S.t - s.set > 1.35 || hyp(F.x - p.x, F.z - p.z) > 3.0) { end(); if (S.rnd() < .55) A.cut = 1.4; else A.spT = 0; return false; } return true;
+  }
+  if (F.user) return false; if (!s.set) { go(c, p, p.x + (hp.x - p.x) * .10, p.z + (hp.z - p.z) * .10, { slow: 2, stop: .1 }); c.mx *= .5; c.mz *= .5; return true; }
+  const w = S.t - s.set; if (w < .16) return true; const dx = h.x - B.x, dz = h.z - B.z, l = hyp(dx, dz) || 1, sd = Math.sign((B.x - hp.x) * dz - (B.z - hp.z) * dx) || 1; let tx, tz; if (!s.out) { tx = B.x - dz / l * sd * .72; tz = B.z + dx / l * sd * .72; if (hyp(tx - p.x, tz - p.z) < .5 || w > .8) s.out = true; } if (s.out) { const e0 = [B.x + dx / l * 2.6, B.z + dz / l * 2.6], e = hyp(e0[0] - hp.x, e0[1] - hp.z), R = p.r.thr > .45 ? 7.45 : 4.4; tx = hp.x + (e0[0] - hp.x) / e * R; tz = hp.z + (e0[1] - hp.z) / e * R; tx = clamp(tx, -6.9, 6.9); if (hyp(tx - p.x, tz - p.z) < .5) { A.spot = [tx, tz]; A.spT = 1.5; end(); return false; } }
+  go(c, p, tx, tz, { full: true, spr: true, sprD: .4, stop: .1 }); c.openHands = !!s.out; return true;
 }
 
 // ------------------------------------------------------------------ difesa
@@ -125,8 +165,8 @@ function assign(S) { // ogni difensore prende l'uomo piu' adatto; si ricalcola a
 function defend(S, p, c, dt) {
   if (S.assignFor !== S.poss || !p.man || p.man.team === p.team) assign(S);
   const A = p.ai, D = S.user && p.team === S.user.team ? { react: .20, bite: .28, steal: .8, help: .8 } : S.D, m = p.man, team = m.team, hp = S.hoop(team), dir = S.dir(team), h = S.holder && S.holder.team === team ? S.holder : null, b = S.ball;
-  const kk = 1 - Math.exp(-dt / Math.max(.03, D.react * .55)); A.seenX = lerp(A.seenX ?? m.x, m.x, kk); A.seenZ = lerp(A.seenZ ?? m.z, m.z, kk); if (hyp(A.seenX - m.x, A.seenZ - m.z) > 4) { A.seenX = m.x; A.seenZ = m.z; }
-  const mx = A.seenX + m.vx * .10, mz = A.seenZ + m.vz * .10, dH = hyp(mx - hp.x, mz - hp.z) || 1, on = h === m || (b.st === 'pass' && b.to === m); let tx, tz; c.look = Math.atan2(b.x - p.x, b.z - p.z);
+  const onM = h === m || (b.st === 'pass' && b.to === m), kk = 1 - Math.exp(-dt / Math.max(.03, D.react * (onM ? .55 : 1.25))), kv = onM ? 1 : 1 - Math.exp(-dt / Math.max(.05, D.react * 1.2)); A.svx = lerp(A.svx ?? m.vx, m.vx, kv); A.svz = lerp(A.svz ?? m.vz, m.vz, kv); /* lontano dalla palla si legge il movimento con un attimo di ritardo: finte e cambi di ritmo servono */ A.seenX = lerp(A.seenX ?? m.x, m.x, kk); A.seenZ = lerp(A.seenZ ?? m.z, m.z, kk); if (hyp(A.seenX - m.x, A.seenZ - m.z) > 4) { A.seenX = m.x; A.seenZ = m.z; }
+  const mx = A.seenX + A.svx * .10, mz = A.seenZ + A.svz * .10, dH = hyp(mx - hp.x, mz - hp.z) || 1, on = h === m || (b.st === 'pass' && b.to === m); let tx, tz; c.look = Math.atan2(b.x - p.x, b.z - p.z);
   // aiuto: il portatore ha battuto il suo uomo
   if (h && !on) {
     const g = S.players.find(q => q.team === p.team && q.man === h), dh = S.dHoop(h); const beat = !g || S.dHoop(g, team) > dh + .15 || (g.act && (g.act.n === 'stag' || g.act.n === 'fall'));
