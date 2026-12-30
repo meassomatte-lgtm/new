@@ -13,7 +13,7 @@ import { Ui } from './ui.js';
 import { loadFonts } from './fonts.js';
 
 const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search), KEY = 'palasport';
-const DEF = { me: { name: 'Matteo', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true } };
+const DEF = { me: { name: 'Rookie', number: 7, role: 'completo', look: { ...DEFAULT_LOOK, race: 'caucasian', tone: 2, hair: 'corto', hairColor: 2, beard: 'ombra', eyes: 1, noseWide: 0, lips: .1 } }, cfg: { home: 'vipers', away: 'dragons', mode: 'quarti', qlen: 120, target: 21, diff: 0 }, opt: { quality: 'auto', vol: .8, cam: 'azione', hints: true, full: true } };
 
 class App {
   constructor() {

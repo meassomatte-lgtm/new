@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera assets/players.bin(.gz) + texture a partire dai dati CC0 di MakeHuman.
+"""Genera assets/players.json + texture a partire dai dati CC0 di MakeHuman.
 
 Uso:  python3 tools/build_characters.py <makehuman/data> <makehuman-data npm/public/data> <cartella di uscita>
 
@@ -7,7 +7,7 @@ Tutte le parti (corpo, canotta, pantaloncini, calze, capelli...) condividono lo
 stesso scheletro e gli stessi "morph" (etnia, corporatura, altezza, viso), cosi'
 il gioco puo' creare giocatori diversi sommando le differenze in fase di caricamento.
 """
-import json, os, sys, gzip, glob
+import base64, json, os, sys, gzip, glob
 import numpy as np
 from PIL import Image, ImageFilter
 from scipy import sparse
@@ -492,8 +492,8 @@ for n, p in parts.items():
 hj = json.dumps(head, separators=(',', ':')).encode()
 while len(hj) % 4: hj += b' '
 raw = np.uint32(len(hj)).tobytes() + hj + bytes(blob)
-open(f'{OUT}/players.bin', 'wb').write(gzip.compress(raw, 9))
-print('players.bin', os.path.getsize(f'{OUT}/players.bin') // 1024, 'KB (grezzo', len(raw) // 1024, 'KB)')
+open(f'{OUT}/players.json', 'w').write(json.dumps({'gzip': base64.b64encode(gzip.compress(raw, 9)).decode()}))
+print('players.json', os.path.getsize(f'{OUT}/players.json') // 1024, 'KB (grezzo', len(raw) // 1024, 'KB)')
 if '--solo-geometria' in sys.argv: sys.exit()
 
 # ------------------------------------------------------------------ texture

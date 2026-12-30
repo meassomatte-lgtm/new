@@ -1,16 +1,14 @@
-// Carica players.bin e costruisce giocatori personalizzabili (corpo, divisa, capelli, accessori).
+// Carica players.json e costruisce giocatori personalizzabili (corpo, divisa, capelli, accessori).
 import * as THREE from 'three';
 
 const A = new URL('../assets/', import.meta.url).href;
 let DB = null;
 
-async function gunzip(url, onProgress) {
+async function gunzip(url, onProgress) { // JSON con dentro i dati gzip in base64: un formato che qualsiasi hosting serve senza problemi
   const r = await fetch(url);
   if (!r.ok) throw new Error('File mancante: ' + url);
-  const buf = new Uint8Array(await r.arrayBuffer());
+  const t = atob((await r.json()).gzip), buf = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) buf[i] = t.charCodeAt(i);
   if (onProgress) onProgress();
-  // alcuni server decomprimono da soli: controllo la firma gzip
-  if (buf[0] !== 0x1f || buf[1] !== 0x8b) return buf.buffer;
   const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(s).arrayBuffer();
 }
@@ -23,7 +21,7 @@ const TEX = ['skin_light.webp', 'skin_dark.webp', 'head_masks.webp', 'shoe_masks
 export async function loadCharacters(onProgress = () => {}) {
   if (DB) return DB;
   let n = 0; const tick = () => onProgress(++n / (TEX.length + 1));
-  const [raw, ...imgs] = await Promise.all([gunzip(A + 'players.bin', tick), ...TEX.map(t => loadImg(t).then(i => (tick(), i)))]);
+  const [raw, ...imgs] = await Promise.all([gunzip(A + 'players.json', tick), ...TEX.map(t => loadImg(t).then(i => (tick(), i)))]);
   const hl = new Uint32Array(raw, 0, 1)[0];
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl)));
   const o = 4 + hl, parts = {};
