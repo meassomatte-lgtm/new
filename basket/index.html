@@ -40,13 +40,14 @@
 <section id="touch" hidden>
   <div id="zone"></div><div id="base"><div id="knob"></div></div>
   <div class="att">
-    <button data-k="tiro" class="big">Tiro</button><button data-k="passa">Passa</button><button data-k="finta">Finta</button>
-    <button data-k="front">Frontale</button><button data-k="legs">Gambe</button><button data-k="back">Schiena</button><button data-k="spin">Virata</button><button data-k="hesi">Esita</button><button data-k="blocco">Blocco</button>
+    <button data-k="tiro" class="big">Tiro</button><button data-k="passa" class="pas">Passa<small></small></button><button data-k="blocco" class="blk">Blocco</button>
+    <div id="drib" role="group" aria-label="Palleggi: scorri in una direzione"><i class="u">Virata</i><i class="l"></i><i class="r"></i><i class="d">Schiena</i><b>Gambe</b></div>
   </div>
   <div class="dif">
-    <button data-k="tiro" class="big">Salta</button><button data-k="front">Ruba</button><button data-k="difendi">Difendi</button><button data-k="passa" class="call">Chiama palla</button>
+    <button data-k="tiro" class="big">Salta</button><button data-k="front" class="pas">Ruba</button><button data-k="difendi" class="sci">Difendi</button><button data-k="passa" class="pas call">Chiama palla</button>
   </div>
 </section>
+<div id="guida" hidden><div><h2>Come si gioca</h2><dl><dt>Pollice sinistro</dt><dd>Muoviti. Spingi fino in fondo per scattare.</dd><dt>Tiro</dt><dd>Tieni premuto e lascia quando la barra è sul verde. Un tocco veloce è una finta.</dd><dt>Cerchio dei palleggi</dt><dd>Scorri di lato per cambiare mano, su per la virata, giù per la schiena. Un tocco passa sotto le gambe.</dd><dt>In difesa</dt><dd>Tieni Difendi per scivolare, Ruba e Salta al momento giusto.</dd></dl><button class="go">Ho capito, si gioca</button></div></div>
 <div id="turn"><p>Gira il telefono in orizzontale: il campo si vede molto meglio.</p><button id="turnx">Gioca così</button></div>
 <script type="module" src="src/main.js"></script>
 </body>

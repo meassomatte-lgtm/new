@@ -8,7 +8,7 @@ export const LEGEND = {
   pad: { att: [['A', 'tieni e lascia: tiro'], ['B', 'passa'], ['X', 'finta'], ['Levetta destra', 'palleggi'], ['RT', 'scatta'], ['Y', 'blocco']], dif: [['LT', 'scivola in difesa'], ['A', 'salta'], ['X', 'ruba'], ['RT', 'scatta']], off: [['B', 'chiama palla'], ['A', 'salta a rimbalzo']], ft: [['A', 'tieni premuto e lascia quando la barra arriva al verde']] } };
 export class Hud {
   constructor(app) {
-    this.app = app; this.el = $('#hud'); this.a = $('#bug .a'); this.b = $('#bug .b'); this.clk = $('#clk'); this.per = $('#per'); this.sc = $('#sc'); this.ms = $('#msg'); this.mt = $('#meter'); this.tim = $('#tim'); this.tag = $('#tag'); this.pop = $('#pop'); this.hintEl = $('#hint'); this.st = $('#stats'); this.touch = $('#touch'); this.q = []; this.mT = 0; this.tT = 0; this.c = {};
+    this.app = app; this.el = $('#hud'); this.a = $('#bug .a'); this.b = $('#bug .b'); this.clk = $('#clk'); this.per = $('#per'); this.sc = $('#sc'); this.ms = $('#msg'); this.mt = $('#meter'); this.tim = $('#tim'); this.tag = $('#tag'); this.pop = $('#pop'); this.pasN = $('#touch .att .pas small'); this.hintEl = $('#hint'); this.st = $('#stats'); this.touch = $('#touch'); this.q = []; this.mT = 0; this.tT = 0; this.c = {};
   }
   start(m) {
     this.m = m; this.c = {}; this.mode = null; this.q = []; this.mT = this.tT = 0; this.ms.classList.remove('on'); this.tim.classList.remove('on'); this.st.hidden = true; this.pop.hidden = true; this.tag.style.opacity = 0; this.mt.className = ''; for (const [e, t] of [[this.a, m.H], [this.b, m.A]]) { e.style.background = t.fl; e.style.boxShadow = `inset 0 -4px 0 ${t.c}`; e.style.setProperty('--g', t.c); e.classList.remove('hit'); $('img', e).src = logoUrl(t.id); $('img', e).alt = t.name; $('b', e).textContent = '0'; }
@@ -16,7 +16,7 @@ export class Hud {
   }
   chrome(on) { for (const e of [$('#bug'), $('#pause')]) e.style.visibility = on ? '' : 'hidden'; this.live = on; if (!on) { this.touch.hidden = true; this.hintEl.hidden = true; } }
   stop() { this.el.hidden = true; this.touch.hidden = true; this.m = null; }
-  introEnd() { this.chrome(true); this.fade(); }
+  introEnd() { this.app.guide(this.m); this.chrome(true); this.fade(); }
   fade() { const f = $('#fade'); f.classList.add('on'); clearTimeout(this.fT); this.fT = setTimeout(() => f.classList.remove('on'), 330); }
   /** Canestro: il punteggio scatta e dal tabellino esce lo stemma. o = {n punti, t titolo, p chi, big}. */
   score(s, team, o) {
@@ -32,10 +32,10 @@ export class Hud {
   update(dt) {
     const m = this.m; if (!m) return; const S = m.sim, u = m.me; if (this.mT > 0 && (this.mT -= dt) <= 0) { this.ms.classList.remove('on'); if (this.q.length) this.show(this.q.shift()); } if (this.tT > 0 && (this.tT -= dt) <= 0) this.tim.classList.remove('on'); if (this.pT > 0 && (this.pT -= dt) <= 0) this.pop.hidden = true;
     const c = m.clock(), sc = String(Math.max(0, Math.ceil(S.sc))), pr = m.cfg.mode === 'punti' ? `ai ${m.cfg.target}` : S.q > 4 ? 'suppl.' : `${S.q}° quarto`; if (c !== this.c.c) this.clk.textContent = this.c.c = c; if (pr !== this.c.p) this.per.textContent = this.c.p = pr; if (sc !== this.c.s) { this.sc.textContent = this.c.s = sc; this.sc.classList.toggle('low', S.sc < 5 && S.phase === 'live'); }
-    if (!this.live || !u) return; const has = S.holder === u, mine = S.holder && S.holder.team === u.team, mode = S.phase === 'ft' && S.ftq.p === u ? 'ft' : has || m.free ? 'att' : mine || (!S.holder && S.poss === u.team) ? 'off' : 'dif', k = this.app.input.kind, key = mode + k + this.app.opt.hints; if (key !== this.mode) { this.mode = key; this.touch.dataset.m = mode === 'ft' ? 'att' : mode; this.touch.hidden = k !== 'touch'; this.legend(mode); }
+    if (!this.live || !u) return; const has = S.holder === u, mine = S.holder && S.holder.team === u.team, mode = S.phase === 'ft' && S.ftq.p === u ? 'ft' : has || m.free ? 'att' : mine || (!S.holder && S.poss === u.team) ? 'off' : 'dif', k = this.app.input.kind, key = mode + k + this.app.opt.hints; if (key !== this.mode) { this.mode = key; this.touch.dataset.m = mode; this.app.touchOpt(); this.touch.hidden = k !== 'touch'; this.legend(mode); }
     const v = m.C[u.id].v, M = S.meter(u); this.kT = (this.kT || 0) - dt; if (M && (!M.done || this.kT > 0) && !m.paused) { const [x, y] = this.at(v, v.y + u.h * .55, 0), side = 62; this.mt.style.transform = `translate(${x + side}px,${Math.min(y - 63, innerHeight - 200)}px)`; const top = 1.12; if (!M.done) this.mt.className = 'on'; const [z, f] = this.mt.children; f.style.height = Math.min(100, M.v / top * 100) + '%'; z.style.bottom = (M.c - M.w) / top * 100 + '%'; z.style.height = 2 * M.w / top * 100 + '%'; } else if (this.kT < 0) this.mt.className = '';
     if (this.tT > 0) { const [x, y] = this.at(v, u.h + .35); this.tim.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
-    const pm = has && S.phase === 'live' && m.pm; if (pm) { const o = m.C[pm.id].v, [x, y, ok] = this.at(o, pm.h + .28), X = Math.max(50, Math.min(innerWidth - 50, x)), Y = Math.max(76, Math.min(innerHeight - 30, y)); this.tag.style.opacity = ok ? .95 : 0; this.tag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; const t = pm.name; if (this.c.t !== t) this.tag.textContent = this.c.t = t; } else this.tag.style.opacity = 0;
+    const pm = has && S.phase === 'live' && m.pm; if (pm) { const o = m.C[pm.id].v, [x, y, ok] = this.at(o, pm.h + .28), tc = k === 'touch', Y = Math.max(76, Math.min(innerHeight - 30, y)), busy = tc && Y > innerHeight - 270 ? 330 : 50, lf = tc && this.app.opt.left, X = Math.max(lf ? busy : 50, Math.min(innerWidth - (lf ? 50 : busy), x)); if (tc && this.c.pn !== pm.name) this.pasN.textContent = this.c.pn = pm.name; /* il nome non finisce sotto i pulsanti */ this.tag.style.opacity = ok ? .95 : 0; this.tag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; const t = pm.name; if (this.c.t !== t) this.tag.textContent = this.c.t = t; } else this.tag.style.opacity = 0;
   }
   // ---------------------------------------------------------------- statistiche
   table(m) {
