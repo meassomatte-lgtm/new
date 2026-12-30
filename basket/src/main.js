@@ -76,7 +76,7 @@ class App {
     if (I.hit.has('pausa')) this.state === 'play' ? this.pause(true) : this.state === 'pause' ? this.pause(false) : 0;
     if (this.turned()) return; if (raw < 200) { this.gfx.adapt(raw, dt); this.bench(raw, dt); } if (this.busy || !this.match) return; this.frame(dt, I);
   }
-  frame(dt, I) { const m = this.match; if (this.pv) this.preview(dt); else m.update(dt, this.state === 'play' ? I : null); this.hud.update(dt); this.gfx.render(this.arena, this.hidden ||= []); }
+  frame(dt, I) { const m = this.match; if (this.pv) this.preview(dt); else m.update(dt, this.state === 'play' ? I : null); this.hud.update(dt); this.gfx.render(this.arena); }
   /** Con la grafica automatica, se nel menu il computer fatica si passa al livello sotto. */
   bench(ms, dt) { if (this.opt.quality !== 'auto' || this.state !== 'menu' || this.pv || this.done || Q.get('q')) return; this.bt = (this.bt || 0) + dt; if (this.bt < 7) return; if (this.gfx.scale < .8 && this.gfx.level !== 'bassa') { this.auto = this.gfx.level === 'alta' ? 'media' : 'bassa'; this.bt = 0; this.setQuality(); } else this.done = true; }
   preview(dt) {

@@ -6,9 +6,9 @@ import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass
 import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
 
 export const LEVELS = {
-  alta: { name: 'Alta', px: 1.75, msaa: 4, shadow: 2048, reflect: .5, bloom: true, floor: 2048, crowd: 1, fx: 1, beams: true, aniso: 12, char: 'high', skin: 1024, kit: 1024 },
-  media: { name: 'Media', px: 1.25, msaa: 4, shadow: 1024, reflect: .3, bloom: true, floor: 1536, crowd: 1.05, fx: .7, beams: true, aniso: 8, char: 'high', skin: 512, kit: 768 },
-  bassa: { name: 'Bassa', px: 1, msaa: 0, shadow: 1024, reflect: 0, bloom: false, floor: 1024, crowd: 1.3, fx: .45, beams: false, aniso: 4, char: 'low', skin: 512, kit: 512 },
+  alta: { name: 'Alta', px: 1.75, max: 4.2e6, msaa: 4, shadow: 2048, reflect: .5, bloom: true, floor: 2048, crowd: 1, fx: 1, beams: true, aniso: 12, char: 'high', skin: 1024, kit: 1024 },
+  media: { name: 'Media', px: 1.25, max: 2.6e6, msaa: 4, shadow: 1024, reflect: .3, bloom: true, floor: 1536, crowd: 1.05, fx: .7, beams: true, aniso: 8, char: 'high', skin: 512, kit: 768 },
+  bassa: { name: 'Bassa', px: 1, max: 1.6e6, msaa: 0, shadow: 1024, reflect: 0, bloom: false, floor: 1024, crowd: 1.3, fx: .45, beams: false, aniso: 4, char: 'low', skin: 512, kit: 512 },
 };
 const Final = { uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uV: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   // tono cinematografico (ACES), contrasto leggero, vignettatura e grana
@@ -26,11 +26,13 @@ export class Gfx {
     else { r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; }
     this.size();
   }
-  size() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.px) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.comp) { this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.bloom.resolution?.set(w * pr / 2, h * pr / 2); } this.W = w * pr; this.H = h * pr; }
+  size() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.px, Math.sqrt(this.q.max / (w * h))) * this.scale; // sugli schermi 4K non serve disegnare otto milioni di pixel
+    this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.comp) { this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.bloom.resolution?.set(w * pr / 2, h * pr / 2); } this.W = w * pr; this.H = h * pr; }
   render(arena, hide) { this.r.info.reset(); this.r.shadowMap.autoUpdate = true; if (arena) arena.reflect(this.cam, this.W, this.H, hide); if (this.comp) { this.rp.camera = this.cam; this.fin.uniforms.uT.value = (performance.now() % 1000) / 1000; this.comp.render(); } else this.r.render(this.scene, this.cam); }
   /** Tiene i 60 fotogrammi al secondo: se il dispositivo fatica abbassa la risoluzione, poi riprova a rialzarla con prudenza. */
   adapt(ms, dt) {
-    const a = this.ad ||= { n: 0, t: 0, wait: 1, calm: 0, top: 1, tries: 0 }; if ((a.wait -= dt) > 0) return; a.n++; a.t += ms; if (a.t < 1400) return; const m = a.t / a.n, S = this.scale; a.n = a.t = 0;
+    const a = this.ad ||= { n: 0, t: 0, wait: 1, calm: 0, top: 1, tries: 0 }; if ((a.wait -= dt) > 0) return; a.n++; a.t += ms; if (a.t < 1400 && !(a.t > 450 && a.t / a.n > 24)) return; // se va molto piano reagisce subito
+    const m = a.t / a.n, S = this.scale; a.n = a.t = 0;
     const set = (v) => { this.scale = v; this.size(); a.wait = .4; a.calm = 0; };
     if (m > 18.4 && S > .5) { if (a.up) { a.top = Math.min(a.top, S - .05); a.up = false; } if (a.m0 && m > a.m0 * .96 && ++a.tries >= 2) { a.tries = -99; a.wait = 1e9; set(Math.max(S, a.s0)); a.wait = 1e9; return; } if (!a.m0) a.s0 = S; a.m0 = m; set(Math.max(.5, S * Math.min(.93, Math.max(.76, Math.sqrt(16 / m))))); } // se abbassare non serve (schermo a 30 Hz, risparmio energetico) torna com'era
     else if (m <= 18.4) { a.m0 = 0; a.tries = 0; a.calm += 1.4; a.up = false; if (S < a.top - .01 && a.calm > 11) { set(Math.min(a.top, S + .07)); a.up = true; } }
