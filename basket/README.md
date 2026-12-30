@@ -10,6 +10,7 @@ npx serve .        # poi /basket/
 - `src/anim.js`, `rig.js`, `characters.js`: corpi, volti, divise e movimenti.
 - `src/arena.js`, `gfx.js`: palazzetto, pubblico, luci e livelli di grafica.
 - `src/game.js`, `hud.js`, `ui.js`, `input.js`, `audio.js`, `main.js`: partita, telecamera, menu, comandi e suoni.
+- `src/show.js`: grafica "squadra contro squadra" all'inizio e alla fine. `src/fx.js`: polvere, scintille e anelli in campo. `src/save.js`: salvataggio, con controllo di ogni valore letto.
 - `src/teams.js`: le dieci squadre, con colori e nomi dei giocatori.
 - `tools/`: script che generano corpi e pubblico. Servono solo per rifare i file in `assets/`.
 
