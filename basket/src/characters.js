@@ -283,7 +283,7 @@ export class Character {
   }
   setLook(look) { this.look = { ...this.look, ...look }; this.rebuild(); }
   setKit(kit) { this.kit = kit; this.rebuild(); }
-  dispose() { this.meshes.forEach(m => { m.geometry.dispose(); const l = m.material; if (l.map && l.map.isCanvasTexture && !Object.values(DB.tex).includes(l.map)) l.map.dispose(); l.dispose(); }); this.root.clear(); this.meshes = []; }
+  dispose() { this.meshes.forEach(m => { m.geometry.dispose(); const l = m.material; if (l.map && l.map.isCanvasTexture && !Object.values(DB.tex).includes(l.map)) l.map.dispose(); l.dispose(); }); this.skeleton?.dispose(); this.root.clear(); this.meshes = []; }
   rebuild() {
     this.dispose();
     const D = DB, k = this.look, T = sharedTex(), mw = this.mw = morphWeights(k), J = D.joints, nb = D.bones.length;

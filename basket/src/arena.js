@@ -86,11 +86,16 @@ export class Arena {
   }
   normV(g) { const u = g.attributes.uv; let m = 0; for (let i = 0; i < u.count; i++) m = Math.max(m, u.getY(i)); for (let i = 0; i < u.count; i++) u.setY(i, u.getY(i) / m); }
 
-  // ---------------------------------------------------------------- luci
-  lights() {
+  /** Luce d'ambiente riflessa da parquet, scarpe e palla. */
+  relight() {
     const env = new THREE.Scene(), bx = (w, h, d, x, y, z, c, k = 1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.BackSide })); if (k > 1.01) m.material.side = THREE.FrontSide; m.position.set(x, y, z); env.add(m); };
     bx(60, 30, 70, 0, 14, 0, '#2a1f17'); bx(24, .2, 34, 0, -1, 0, '#c08a52', 1.02); for (const x of [-9, -4, 4, 9]) for (let z = -15; z <= 15; z += 5) bx(1.5, .3, 1.5, x, 20, z, '#fff0da', 38); bx(8, 4, 8, 0, 13, 0, '#7d8fb8', 1.6); for (const s of [-1, 1]) { bx(.3, .8, 60, s * 24, 9, 0, '#1c66ff', 3); bx(48, .8, .3, 0, 9, s * 30, '#1c66ff', 3); }
-    const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(env, .012).texture; this.scene.environmentIntensity = .52; pm.dispose(); this.scene.background = new THREE.Color('#050404');
+    const pm = new THREE.PMREMGenerator(this.r); this.envT?.dispose(); this.envT = pm.fromScene(env, .012); this.scene.environment = this.envT.texture; env.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.scene.environmentIntensity = .52; pm.dispose();
+  }
+
+  // ---------------------------------------------------------------- luci
+  lights() {
+    this.relight(); this.scene.background = new THREE.Color('#050404');
     const s = this.sun = new THREE.DirectionalLight('#fff2de', 3.1); s.castShadow = !!this.q.shadow; s.shadow.mapSize.setScalar(this.q.shadow || 512); const c = s.shadow.camera; c.left = c.bottom = -10; c.right = c.top = 10; c.near = 2; c.far = 34; s.shadow.bias = -.0004; s.shadow.normalBias = .018; s.shadow.radius = 5; this.scene.add(s, s.target);
     const s2 = this.fill = new THREE.DirectionalLight('#ffe2bd', .75); s2.position.set(-6, 12, -9); this.scene.add(s2); this.hemi = new THREE.HemisphereLight('#fff1dd', '#b9824c', .42); this.scene.add(this.hemi);
     const L = []; for (const x of [-11, -6.5, 6.5, 11]) for (let z = -18; z <= 18; z += 3) L.push([x, 22.4, z]); const im = new THREE.InstancedMesh(new THREE.CircleGeometry(.42, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 7.8, 6.2), side: THREE.DoubleSide }), L.length), o = new THREE.Object3D(); L.forEach((p, i) => { o.position.set(...p); o.lookAt(p[0] * .25, 0, p[2] * .6); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); this.root.add(im);
