@@ -245,7 +245,7 @@ export class Sim {
       else if (a.n === 'steal') { ctrl = .55; if (!a.done && a.t > .13) { a.done = true; this.trySteal(p); } }
       else if (a.n === 'stag') { ctrl = .10; const k = (1 - a.t / a.d) * 1.9; const q = 1 - Math.exp(-7 * DT); p.vx += (a.dx * k - p.vx) * q; p.vz += (a.dz * k - p.vz) * q; }
       else if (a.n === 'fall') { ctrl = 0; const f = Math.exp(-6 * DT); p.vx *= f; p.vz *= f; }
-      else if (a.n === 'jump') ctrl = p.y > 0 ? 0 : .2;
+      else if (a.n === 'jump') { ctrl = p.y > 0 ? 0 : .2; if (a.t < .12) { const f = Math.exp(-2.4 * DT); p.vx *= f; p.vz *= f; } }
       else if (a.n === 'screen') ctrl = 0, p.vx *= .7, p.vz *= .7; else if (a.n === 'inb' || a.n === 'cele' || a.n === 'sad') { ctrl = 0; p.vx *= .8; p.vz *= .8; }
       else if (a.n === 'contest') ctrl = .8;
     }
@@ -255,8 +255,8 @@ export class Sim {
     if (has && p.used) vm = .35; if (this.phase === 'ft' && this.ftq && this.ftq.p === p) ctrl = 0; if (this.phase === 'tip') ctrl = 0; if (this.phase === 'ft' && b.st !== 'shot' && this.ftq.wait <= 0) ctrl = 0;
     if (p.y > 0) ctrl = 0;
     if (ctrl > 0) {
-      const tx = m > .05 ? c.mx / Math.max(1, hyp(c.mx, c.mz)) * vm : 0, tz = m > .05 ? c.mz / Math.max(1, hyp(c.mx, c.mz)) * vm : 0, ex = tx - p.vx, ez = tz - p.vz, e = hyp(ex, ez), acc = (m > .05 ? (sprint ? 15 : 19) : 17) * ctrl * DT, k = e > acc ? acc / e : 1; p.vx += ex * k; p.vz += ez * k; if (ctrl < 1) { const l = hyp(p.vx, p.vz), mx = vm * Math.max(ctrl, .12); if (l > mx) { const f = Math.exp(-7 * DT); p.vx *= f; p.vz *= f; } }
-    }
+      const tx = m > .05 ? c.mx / Math.max(1, hyp(c.mx, c.mz)) * vm : 0, tz = m > .05 ? c.mz / Math.max(1, hyp(c.mx, c.mz)) * vm : 0, ex = tx - p.vx, ez = tz - p.vz, e = hyp(ex, ez), top = (m > .05 ? (sprint ? 16.5 : 20.5) : 18.5) * ctrl, w = e * 10.5 > top ? top / e : 10.5; /* la spinta cresce e cala in un attimo, mai di colpo: si parte e ci si ferma morbidi */ let jx = ex * w - (p.ax || 0), jz = ez * w - (p.az || 0); const jl = hyp(jx, jz), J = 210 * DT; if (jl > J) { jx *= J / jl; jz *= J / jl; } p.ax = (p.ax || 0) + jx; p.az = (p.az || 0) + jz; p.vx += p.ax * DT; p.vz += p.az * DT; if (ctrl < 1) { const l = hyp(p.vx, p.vz), mx = vm * Math.max(ctrl, .12); if (l > mx) { const f = Math.exp(-7 * DT); p.vx *= f; p.vz *= f; } }
+    } else p.ax = p.az = 0;
     // vicino alle righe si frena in anticipo: niente muro invisibile
     const kin = a && a.kind === 'fin', wall = !kin && !(this.inb && this.inb.p === p && (this.phase === 'inbound' || this.phase === 'made')), mX = has ? .28 : -.25;
     if (wall) for (const [n, L] of [['x', C.HW - mX], ['z', C.HL - mX]]) { const s = p[n] < 0 ? -1 : 1, o = p['v' + n] * s, mx = Math.max(0, (L - p[n] * s) * 6.5); if (o > mx) p['v' + n] -= s * (o - mx) * (p.y > 0 ? .35 : .55); }
@@ -286,12 +286,12 @@ export class Sim {
   /** Chiude un cambio di mano, anche se interrotto da un'altra azione dopo il rimbalzo. */
   endMove(p) { const a = p.act; if (a && a.kind === 'move' && MOVES[a.n].swap && a.t / a.d > .5) p.hand = -a.h0; }
   startFake(p) { const was = p.dribbling || p.used; p.act = { n: 'fake', kind: 'fake', t: 0, d: SHOT.fakeD, b0: this.grab(p) }; if (p.dribbling) p.used = true; p.dribbling = false; this.emit('fake', { pid: p.id }); for (const q of this.opps(p)) q.ai.fakeSeen = this.t; return was; }
-  startJump(p) { const v = lerp(3.1, 3.75, Math.max(p.r.blk, p.r.reb)) * (.85 + .15 * p.st); p.act = { n: 'jump', kind: 'jump', t: 0, d: .5 }; p.vy = v; p.y = .001; p.vx *= .75; p.vz *= .75; p.st = Math.max(0, p.st - .035); this.emit('jump', { pid: p.id }); }
+  startJump(p) { const v = lerp(3.1, 3.75, Math.max(p.r.blk, p.r.reb)) * (.85 + .15 * p.st); p.act = { n: 'jump', kind: 'jump', t: 0, d: .5 }; p.vy = v; p.y = .001; p.st = Math.max(0, p.st - .035); this.emit('jump', { pid: p.id }); }
   finishStep(p, a) {
     const t = a.t; if (t < a.rel) { // la rincorsa curva partendo dalla velocita' che avevo
-      const D1 = a.tj, D2 = a.rel - a.tj, H = (A, B, m0, m1, T, D) => { const q = 1 - T; return A * q * q * (1 + 2 * T) + B * T * T * (3 - 2 * T) + m0 * D * T * q * q - m1 * D * T * T * q; }, P = (i) => { const s1 = (a.P1[i] - a.P0[i]) / D1, s2 = (a.P2[i] - a.P1[i]) / D2, m = s1 * .65 + s2 * .35; return t < D1 ? H(a.P0[i], a.P1[i], lerp(a.V0[i], s1, .3), m, t / D1, D1) : H(a.P1[i], a.P2[i], m, s2 * .75, (t - D1) / D2, D2); }; const nx = P(0), nz = P(1); p.vx = clamp((nx - p.x) / DT, -9, 9); p.vz = clamp((nz - p.z) / DT, -9, 9); p.x = nx; p.z = nz;
+      const D1 = a.tj, D2 = a.rel - a.tj, H = (A, B, m0, m1, T, D) => { const q = 1 - T; return A * q * q * (1 + 2 * T) + B * T * T * (3 - 2 * T) + m0 * D * T * q * q - m1 * D * T * T * q; }, P = (i) => { const s1 = (a.P1[i] - a.P0[i]) / D1, s2 = (a.P2[i] - a.P1[i]) / D2, m = s1 * .65 + s2 * .35; return t < D1 ? H(a.P0[i], a.P1[i], lerp(a.V0[i], s1, .12), m, t / D1, D1) : H(a.P1[i], a.P2[i], m, s2 * .75, (t - D1) / D2, D2); }; const nx = P(0), nz = P(1); p.vx = clamp((nx - p.x) / DT, -9, 9); p.vz = clamp((nz - p.z) / DT, -9, 9); p.x = nx; p.z = nz;
       if (!a.jumped && t >= a.tj) { a.jumped = true; p.vy = a.vy; p.y = .001; this.emit('jump', { pid: p.id }); }
-    } else { if (!a.done) { const f = a.n === 'dunk' ? .3 : .7; p.vx *= f; p.vz *= f; if (this.holder === p) this.release(p); a.done = true; } const f = Math.exp(-3 * DT); p.vx *= f; p.vz *= f; if (a.n === 'dunk' && p.hang > 0) { p.vx = p.vz = 0; } }
+    } else { if (!a.done) { if (this.holder === p) this.release(p); a.done = true; } const f = Math.exp(-(a.n === 'dunk' && (p.hang > 0 || t < a.rel + .1) ? 20 : t < a.rel + .12 ? 6 : 3) * DT); p.vx *= f; p.vz *= f; }
   }
   duel(p, a) {
     const { q, win, pow, risk } = a.duel, d = hyp(q.x - p.x, q.z - p.z), n = hyp(a.dx, a.dz) || 1; if (q.y > 0) return;
@@ -315,7 +315,7 @@ export class Sim {
       const a = P[i], c = P[j]; let dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz); if (d >= R) continue; if (d < 1e-3) { dx = Math.cos(i * 2 + j); dz = Math.sin(i * 2 + j); d = 1; } else { dx /= d; dz /= d; }
       const fa = fin(a), fc = fin(c); let ma = mass(a), mc = mass(c); if (fa && !fc) ma = 1e6; else if (fc && !fa) mc = 1e6; const ka = mc / (ma + mc), kc = ma / (ma + mc), deep = R - Math.min(d, R), o = Math.min(deep * (deep > .16 ? .5 : .28), .06);
       if (!fa) { a.x -= dx * o * ka; a.z -= dz * o * ka; } if (!fc) { c.x += dx * o * kc; c.z += dz * o * kc; }
-      const r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz); if (r > 0) { const w = r * clamp(.20 + deep * 4.2, 0, 1); a.vx -= dx * w * ka; a.vz -= dz * w * ka; c.vx += dx * w * kc; c.vz += dz * w * kc; }
+      const r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz); if (r > 0) { const w = r * clamp(.13 + deep * 3.6, 0, 1); a.vx -= dx * w * ka; a.vz -= dz * w * ka; c.vx += dx * w * kc; c.vz += dz * w * kc; }
       { const key = i * 8 + j, L = this.bump ||= {}; if (r > 2.4 && this.t - (L[key] ?? -9) > .6) { L[key] = this.t; this.emit('contact', { a: a.id, b: c.id, v: r, foe: a.team !== c.team, x: a.x + dx * d / 2, z: a.z + dz * d / 2, dx, dz }); } }
       // fallo sul tiro
       const h = this.holder || (this.ball.shot && this.ball.shot.t < .15 ? this.ball.shot.p : null); if (h && (h === a || h === c)) { const q = h === a ? c : a, s = h.act; if (q.team !== h.team && s && (s.kind === 'shot' || s.kind === 'fin') && s.n !== 'ft' && !s.fchk && q.y > .05 && s.t > .2) { s.fchk = true; const v = hyp(q.vx, q.vz); if (this.rnd() < .13 + .07 * clamp(v - .5, 0, 3)) this.shootingFoul(q, h); } }

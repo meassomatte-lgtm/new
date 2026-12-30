@@ -7,8 +7,19 @@ const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
 /** Molla a smorzamento critico: raggiunge il bersaglio accelerando e frenando, senza strappi. */
 const spr = (o, n, t, w, dt) => { const vn = n + '_', v = o[vn] || 0, e = Math.exp(-w * dt), d = o[n] - t, c = (v + w * d) * dt; o[n] = t + (d + c) * e; o[vn] = (v - w * c) * e; };
 const spr3 = (p, v, t, w, dt) => { const e = Math.exp(-w * dt); for (const i of ['x', 'y', 'z']) { const d = p[i] - t[i], c = (v[i] + w * d) * dt; p[i] = t[i] + (d + c) * e; v[i] = (v[i] - w * c) * e; } return p; };
-const PER = [[.4, 1.25], [1.5, 1.02], [3, .76], [4.5, .67], [6, .60], [7.6, .545]];
-const period = (v) => { for (let i = 1; i < PER.length; i++) if (v < PER[i][0]) { const a = PER[i - 1], b = PER[i]; return lerp(a[1], b[1], clamp((v - a[0]) / (b[0] - a[0]), 0, 1)); } return .545; };
+const PER = [[.4, 1.25], [1.5, 1.0], [1.9, .86], [2.4, .765], [3.2, .705], [4.5, .655], [6, .585], [7.6, .525]];
+/** Ciclo della gamba in volo durante la corsa, preso dalla corsa vera: caviglia rispetto all'anca in frazioni di gamba (x avanti, y altezza da terra) e inclinazione del piede.
+ *  Tallone al gluteo, ginocchio in alto, poi la gamba si apre e il piede torna indietro per appoggiare quasi sotto il corpo. */
+const FLY = { s: [0, .14, .28, .43, .58, .74, .88, 1],
+  X: [[-.44, -.46, -.32, -.08, .15, .31, .33, .23], [-.64, -.70, -.53, -.15, .24, .47, .47, .30]],
+  Y: [[.185, .285, .36, .355, .285, .19, .115, .092], [.205, .42, .64, .67, .54, .345, .175, .092]],
+  P: [[.80, .92, .80, .50, .15, -.12, -.26, -.20], [1.00, 1.38, 1.42, 1.02, .42, .02, -.12, -.07]] };
+/** Curva liscia per i punti della tabella; m0 e m1 sono le pendenze agli estremi. */
+const curve = (T, k, s, m0, m1) => {
+  const S = FLY.s, n = S.length - 1, y = (i) => lerp(T[0][i], T[1][i], k); let i = 0; while (i < n - 1 && s > S[i + 1]) i++; const h = S[i + 1] - S[i], t = clamp((s - S[i]) / h, 0, 1), sl = (j) => j <= 0 ? m0 ?? (y(1) - y(0)) / (S[1] - S[0]) : j >= n ? m1 ?? (y(n) - y(n - 1)) / (S[n] - S[n - 1]) : (y(j + 1) - y(j - 1)) / (S[j + 1] - S[j - 1]);
+  const t2 = t * t, t3 = t2 * t; return y(i) * (2 * t3 - 3 * t2 + 1) + sl(i) * h * (t3 - 2 * t2 + t) + y(i + 1) * (3 * t2 - 2 * t3) + sl(i + 1) * h * (t3 - t2);
+};
+const period = (v) => { for (let i = 1; i < PER.length; i++) if (v < PER[i][0]) { const a = PER[i - 1], b = PER[i]; return lerp(a[1], b[1], clamp((v - a[0]) / (b[0] - a[0]), 0, 1)); } return .525; };
 
 export class Animator {
   constructor(ch, id = 0) {
@@ -23,12 +34,12 @@ export class Animator {
   /** p: stato del giocatore (interpolato) · ball: {x,y,z} mondo · ctx: {hold, look:[x,y,z], open, stance...} */
   update(dt, p, ball, ctx = {}) {
     dt = Math.min(dt, .05); const S = this.S, k = this.k, P = this.rig.pose, R = this.rig, a = p.act, an = a ? a.n : '', at = a ? a.t : 0, has = !!ctx.has; this.t += dt;
-    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), v = hyp(p.vx, p.vz), vf = (p.vx * sy + p.vz * cy), vl = (p.vx * cy - p.vz * sy);
-    const reset = !this.init || (p.warp || 0) !== this.warp || hyp(p.x - this.lx, p.z - this.lz) > 1.2; if (reset) { this.resetFeet(p); this.pv.set(p.vx, 0, p.vz); this.lvy = 0; this.ly = p.y; } this.rs = reset;
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), reset = !this.init || (p.warp || 0) !== this.warp || hyp(p.x - this.lx, p.z - this.lz) > 1.2; { const e = reset ? 1 : 1 - Math.exp(-20 * dt); this.vx = lerp(this.vx || 0, p.vx, e); this.vz = lerp(this.vz || 0, p.vz, e); } // il passo segue la velocita' con un filo di inerzia: un urto non fa saltare i piedi
+    const v = hyp(this.vx, this.vz), vf = this.vx * sy + this.vz * cy, vl = this.vx * cy - this.vz * sy; if (reset) { this.resetFeet(p); this.pv.set(p.vx, 0, p.vz); this.lvy = 0; this.ly = p.y; } this.rs = reset;
     this.lx = p.x; this.lz = p.z; this.acc.lerp(tmp.set((p.vx - this.pv.x) / Math.max(dt, .001), 0, (p.vz - this.pv.z) / Math.max(dt, .001)), 1 - Math.exp(-9 * dt)); this.pv.set(p.vx, 0, p.vz); const af = clamp(this.acc.x * sy + this.acc.z * cy, -14, 14), al = clamp(this.acc.x * cy - this.acc.z * sy, -14, 14);
     const air = p.y > .02, run = ss(v, 1.6, 6.2), mv = ss(v, .3, 1.4); ctx.K = p.h / 1.95;
     // ---------------------------------------------------------- parametri del corpo
-    let T = { drop: .025 + .03 * mv, width: lerp(.125, .055, run), sp: .05 + .10 * run, pitch: .02 + .10 * run + af * .009, roll: -al * .010 - vl * .012, hyaw: 0, sy: 0, sr: 0, hx: 0, hz: 0, rate: 9, out: .12, lead: 0 };
+    let T = { drop: .025 + .03 * mv, width: lerp(.125, .055, run), sp: .05 + .09 * run, pitch: .02 + .10 * run + clamp(af, -13, 11) * .0155, roll: -al * .016 - vl * .010, hyaw: 0, sy: 0, sr: 0, hx: 0, hz: 0, rate: 9, out: .12, lead: 0 };
     if (has && p.dribbling) { T.drop = p.protect ? .17 : lerp(.105, .07, run); T.sp = p.protect ? .30 : lerp(.17, .20, run); T.width = lerp(.19, .07, run); T.sy = p.protect ? p.hand * .55 : -p.hand * .10; }
     if (p.stance) { T.drop = .185; T.sp = .30; T.pitch = .10; T.width = .27; T.out = .30; T.roll *= .5; }
     const M = a && a.kind === 'move' ? an : null, u = a ? clamp(at / a.d, 0, 1) : 0, H0 = M ? a.h0 : p.hand;
@@ -54,7 +65,7 @@ export class Animator {
     this.steps(dt, p, v, vf, vl, run, T, air, M, u);
     const strafe = v > .5 ? clamp(Math.atan2(vl, Math.max(Math.abs(vf), .001)) * Math.sign(vf || 1), -.7, .7) * (vf < -.3 ? -.5 : 1) : 0; spr(k, 'hyaw', M || a && a.kind ? strafe * .3 : strafe * .55, 14, dt); k.st = k.st ?? 0; spr(k, 'st', v > .35 && !air ? mv : 0, 22, dt);
     const ph = this.ph * Math.PI * 2, st = clamp(k.st, 0, 1), duty = this.duty, bob = Math.cos(2 * (ph - Math.PI * duty));
-    P.hip.set(k.hx + st * .018 * Math.sin(ph - Math.PI * duty + Math.PI / 2) * (1 - run * .5), R.hipY - k.drop - k.comp - .012 + st * lerp(.010, -.030, run) * bob, k.hz - .02 - k.sp * .16); const breath = Math.sin(this.t * 1.9) * .004; P.hip.y += breath * (1 - st);
+    P.hip.set(k.hx + st * .018 * Math.sin(ph - Math.PI * duty + Math.PI / 2) * (1 - run * .5), R.hipY - k.drop - k.comp - .012 + st * lerp(lerp(.010, -.030, run), lerp(-.030, -.040, this.rk || 0), this.gait || 0) * bob, k.hz - .02 - k.sp * .16); const breath = Math.sin(this.t * 1.9) * .004; P.hip.y += breath * (1 - st);
     const tw = st * lerp(.09, .20, run) * Math.cos(ph); let hipP = k.pitch, hipRo = k.roll + st * .035 * Math.sin(ph) * (1 - run * .4);
     P.sp = k.sp + breath * 2; P.sy = k.sy - k.hyaw * .9 + tw * 1.9; P.sr = -k.roll * .5;
     if (fall > 0) { P.hip.y = lerp(P.hip.y, .17, fall); P.hip.z -= .18 * fall; hipP = lerp(hipP, -.42, fall); P.sp = lerp(P.sp, .28, fall); }
@@ -64,14 +75,14 @@ export class Animator {
     const W2M = (x, y, z, o) => { const dx = x - p.x, dz = z - p.z; return o.set((cy * dx - sy * dz) / S, (y - p.y) / S, (sy * dx + cy * dz) / S); };
     spr(k, 'air', air ? 1 : 0, air ? 32 : 28, dt); k.air = clamp(k.air, 0, 1); let need = 0;
     for (const s of ['L', 'R']) {
-      const f = this.foot[s], pf = P.foot[s], sg = SIDE[s]; W2M(f.x, f.y, f.z, pf.p); pf.yaw = wrap(f.yaw - p.yaw); pf.pitch = f.pitch; pf.air = false; pf.out = T.out;
+      const f = this.foot[s], pf = P.foot[s], sg = SIDE[s]; W2M(f.x, f.y, f.z, pf.p); pf.yaw = wrap(f.yaw - p.yaw); pf.pitch = f.pitch; pf.air = f.sw ? ss(f.ps || 0, 0, .16) : 0; pf.out = T.out;
       if (k.air > .001) { // gambe in volo
         let ax = sg * .125, ay = P.hip.y - R.legLen * .93, az = -.10, pt = .62; const vy = p.vy || 0;
         if (an === 'layup') { const drive = (a.side > 0) === (s === 'L'), e = ss(at, a.tj, a.tj + .16) * (1 - ss(at, a.rel + .06, a.d - .05)); if (drive) { ay = lerp(ay, P.hip.y - .52, e); az = lerp(az, .26, e); pt = lerp(.6, .35, e); } else { az = -.16 - .1 * e; pt = .75; } }
         else if (an === 'dunk') { const e = ss(at, a.tj, a.tj + .2); const w = p.hang > 0 ? .4 : 1; ay = P.hip.y - R.legLen * lerp(.9, s === 'L' ? .62 : .74, e * w); az = (s === 'L' ? .10 : -.30) * e; pt = .7; }
         else if (an === 'shoot') { ay = P.hip.y - R.legLen * lerp(.965, .985, ss(at, .4, .6)); az = .02 + (a.stepb ? .12 : .03); pt = lerp(.75, .25, ss(at, .62, .95)); }
         else if (an === 'jump') { ay = P.hip.y - R.legLen * (vy > 0 ? .88 : .94); az = -.14 + (s === 'L' ? .10 : -.04); pt = lerp(.8, .3, clamp(-vy / 3, 0, 1)); }
-        const wA = k.air; pf.p.x = lerp(pf.p.x, ax, wA); pf.p.y = lerp(pf.p.y, Math.max(ay - R.leg[s].toeY, -p.y / S), wA); pf.p.z = lerp(pf.p.z, az, wA); pf.yaw = lerp(pf.yaw, sg * .12, wA); pf.pitch = lerp(pf.pitch, pt, wA); pf.air = true;
+        const wA = k.air; pf.p.x = lerp(pf.p.x, ax, wA); pf.p.y = lerp(pf.p.y, Math.max(ay - R.leg[s].toeY, -p.y / S), wA); pf.p.z = lerp(pf.p.z, az, wA); pf.yaw = lerp(pf.yaw, sg * .12, wA); pf.pitch = lerp(pf.pitch, pt, wA); pf.air = 1;
       }
       if (fall > 0) { pf.p.x = lerp(pf.p.x, sg * .22, fall); pf.p.z = lerp(pf.p.z, .52 + (s === 'L' ? .12 : 0), fall); pf.p.y = lerp(pf.p.y, 0, fall); pf.yaw = lerp(pf.yaw, sg * .3, fall); pf.pitch = lerp(pf.pitch, -.25, fall); }
       // il bacino scende se la gamba non arriva
@@ -93,9 +104,9 @@ export class Animator {
 
   /** Pianificatore dei passi: il piede d'appoggio resta fermo nel mondo, l'altro vola verso il prossimo appoggio. */
   steps(dt, p, v, vf, vl, run, T, air, M, u) {
-    const S = this.S, side = Math.abs(vl) / (v + .01), low = p.stance || M; let per = period(v); if (low) per = lerp(per, .50, .75); per = lerp(per, Math.min(per, .56), side * .6); const old = this.duty ?? .6, op = this.per ?? per; const duty0 = this.duty = lerp(lerp(.62, .31, ss(v, 1.2, 6)), .5, low ? .6 : 0); const sd = p.stance || M ? ss(side, .45, .85) : 0; if (sd > 0) { const p2 = clamp(1.28 / Math.max(v, .5), .30, .62); per = lerp(per, p2, sd); this.duty = lerp(duty0, clamp(.44 / (Math.max(v, .5) * p2), .32, .62), sd); } this.duty = damp(old, this.duty, 9, dt); this.per = per = damp(op, per, 9, dt); const duty = this.duty; const moving = v > (this.mv ? .24 : .42), ux = moving ? p.vx / v : 0, uz = moving ? p.vz / v : 0;
+    const S = this.S, side = Math.abs(vl) / (v + .01), low = p.stance || M; let per = period(v); if (low) per = lerp(per, .50, .75); per = lerp(per, Math.min(per, .56), side * .6); const old = this.duty ?? .6, op = this.per ?? per; const duty0 = this.duty = lerp(lerp(.62, .31, ss(v, 1.2, 6)), .5, low ? .6 : 0); const sd = p.stance || M ? ss(side, .45, .85) : 0; if (sd > 0) { const p2 = clamp(1.28 / Math.max(v, .5), .30, .62); per = lerp(per, p2, sd); this.duty = lerp(duty0, clamp(.44 / (Math.max(v, .5) * p2), .32, .62), sd); } const gait = this.gait = damp(this.gait || 0, low || vf < v * .55 ? 0 : ss(v, 1.65, 2.35), 10, dt), rk = this.rk = ss(v, 2.4, 7), LL = this.rig.legLen * S; if (gait > 0) this.duty = lerp(this.duty, clamp((lerp(.23, .30, rk) + lerp(.42, .56, rk) + .13) * LL / (Math.max(v, 1.5) * per), .22, .5), gait); this.duty = damp(old, this.duty, 9, dt); this.per = per = damp(op, per, 9, dt); const duty = this.duty; const moving = v > (this.mv ? .24 : .42), ux = moving ? this.vx / v : 0, uz = moving ? this.vz / v : 0;
     const home = (n, yaw, x, z, w, o) => { const sg = SIDE[n], c = Math.cos(yaw), s = Math.sin(yaw), lx = sg * w * S, lz = ((T.lead || 0) * sg * .20 - .015) * S; o[0] = x + c * lx + s * lz; o[1] = z - s * lx + c * lz; return o; }, o = this._o ||= [0, 0];
-    if (air) { for (const n of ['L', 'R']) { const f = this.foot[n]; if (this.k.air > .96) { home(n, p.yaw, p.x, p.z, .15, o); f.x = o[0]; f.z = o[1]; f.yaw = p.yaw + SIDE[n] * .14; f.y = f.y_ = 0; f.pitch = .3; f.pitch_ = 0; f.vx = p.vx * .3; f.vz = p.vz * .3; f.sw = f.idle = false; } } this.mv = false; return; }
+    if (air) { for (const n of ['L', 'R']) { const f = this.foot[n]; if (this.k.air > .96) { home(n, p.yaw, p.x, p.z, .15, o); f.x = o[0]; f.z = o[1]; f.yaw = p.yaw + SIDE[n] * .14; f.y = f.y_ = 0; f.pitch = .3; f.pitch_ = 0; f.vx = this.vx * .3; f.vz = this.vz * .3; f.sw = f.idle = false; } } this.mv = false; return; }
     if (moving && !this.mv) { // parte con il piede piu' arretrato
       const bk = (n) => (this.foot[n].x - p.x) * ux + (this.foot[n].z - p.z) * uz; this.ph = bk('L') < bk('R') ? duty : (duty + .5) % 1; }
     this.mv = moving; if (moving) this.ph = (this.ph + dt / per) % 1;
@@ -104,20 +115,27 @@ export class Animator {
       let sw = moving ? q >= duty : f.sw, s = 0, Tr = 0;
       if (!moving && !f.sw) { home(n, p.yaw, p.x, p.z, this.k.width, o); if (!other.sw && (hyp(f.x - o[0], f.z - o[1]) / S > .11 || Math.abs(wrap(p.yaw + out - f.yaw)) > .42)) { sw = true; f.idle = true; f.s = 0; } }
       if (sw && moving && !f.sw && q - duty > .3 * (1 - duty)) sw = false; // troppo tardi per staccarsi in questo passo: resta appoggiato fino al prossimo
-      if (sw && !f.sw) { f.sw = true; f.idle = !moving; f.fy = f.y; f.fp = f.pitch; f.fyaw = f.yaw; f.s = 0; f.set = false; f.ps = 0; f.tx = undefined; } else if (sw && f.idle === moving) { f.idle = !moving; if (f.idle) { f.s = Math.min(f.ps, .8); f.fyaw = f.yaw; } else f.fyaw = f.yaw; }
+      if (sw && !f.sw) { f.sw = true; f.idle = !moving; f.fy = f.y; f.fp = f.pitch; f.fyaw = f.yaw; f.s = 0; f.set = false; f.ps = 0; f.tx = undefined; f.hx = f.x; f.hz = f.z; f.gx = undefined; } else if (sw && f.idle === moving) { f.idle = !moving; if (f.idle) { f.s = Math.min(f.ps, .8); f.fyaw = f.yaw; } else f.fyaw = f.yaw; }
       if (sw) { // piede in volo: a ogni istante ricalcola la curva che lo porta, da dov'e' e con la velocita' che ha, al prossimo appoggio
-        const Ts = f.idle ? .24 : (1 - duty) * per; if (f.idle) { f.s += dt / Ts; s = f.s; } else s = Math.max((q - duty) / (1 - duty), f.ps - .02); s = clamp(s, 0, 1); f.ps = s; Tr = Math.max((1 - s) * Ts, dt);
-        const A = f.idle ? 0 : Math.min(v * duty * per * .5, .60); home(n, p.yaw + clamp((p.yv || 0) * Tr, -.5, .5), 0, 0, this.k.width, o); const gx = p.x + p.vx * Tr + o[0] + ux * A, gz = p.z + p.vz * Tr + o[1] + uz * A; if (f.tx === undefined) { f.tx = gx; f.tz = gz; } const e = 1 - Math.exp(-dt * lerp(26, 5, s)); f.tx = lerp(f.tx, gx, e); f.tz = lerp(f.tz, gz, e);
-        const T = Math.min(1, dt / Tr), T2 = T * T, T3 = T2 * T; for (const c of ['x', 'z']) { const vn = 'v' + c, v0 = f[vn] || 0, D = f['t' + c] - f[c]; f[c] += v0 * Tr * (T3 - 2 * T2 + T) + D * (3 * T2 - 2 * T3); f[vn] = v0 * (3 * T2 - 4 * T + 1) + D / Tr * (6 * T - 6 * T2); const m = hyp(f.vx, f.vz), mx = v * 2.6 + 3.2; if (m > mx) { f.vx *= mx / m; f.vz *= mx / m; } }
-        const w = Math.pow(s, .68), bl = 16 * w * w * (1 - w) * (1 - w), lift = f.idle ? .045 : lerp(.05, .40, ss(v, 1.0, 7)) * (low ? .5 : 1) * (vf < -.5 ? .6 : 1); spr(f, 'y', lift * bl * (1 - .15 * s) * S, 62, dt);
-        spr(f, 'pitch', f.idle ? .12 * bl : lerp(.25 + .85 * run, vf > 1 && !low ? -.28 : .05, ss(s, .25, .92)), f.idle ? 30 : 34, dt); f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * ss(s, 0, .85); if (f.idle && s >= 1) sw = false;
+        const Ts = f.idle ? .24 : (1 - duty) * per; if (f.idle) { f.s += dt / Ts; s = f.s; } else s = Math.max((q - duty) / (1 - duty), Math.min(1, f.ps + dt / Ts * .5)); s = clamp(s, 0, 1); f.ps = s; Tr = Math.max((1 - s) * Ts, dt);
+        const A = f.idle ? 0 : lerp(Math.min(v * duty * per * .5, .60), (lerp(.23, .30, rk) + .13) * LL, gait); home(n, p.yaw + clamp((p.yv || 0) * Tr, -.5, .5), 0, 0, this.k.width, o); const gx = p.x + this.vx * Tr + o[0] + ux * A, gz = p.z + this.vz * Tr + o[1] + uz * A; if (f.tx === undefined) { f.tx = gx; f.tz = gz; } const e = 1 - Math.exp(-dt * lerp(26, 5, s)); f.tx = lerp(f.tx, gx, e); f.tz = lerp(f.tz, gz, e);
+        const T = Math.min(1, dt / Tr), T2 = T * T, T3 = T2 * T; for (const c of ['x', 'z']) { const vn = 'v' + c, v0 = f[vn] || 0, D = f['t' + c] - f['h' + c]; f['h' + c] += v0 * Tr * (T3 - 2 * T2 + T) + D * (3 * T2 - 2 * T3); f[vn] = v0 * (3 * T2 - 4 * T + 1) + D / Tr * (6 * T - 6 * T2); const m = hyp(f.vx, f.vz), mx = v * 2.6 + 3.2; if (m > mx) { f.vx *= mx / m; f.vz *= mx / m; } }
+        const w = Math.pow(s, .68), bl = 16 * w * w * (1 - w) * (1 - w), lift = f.idle ? .045 : lerp(.05, .40, ss(v, 1.0, 7)) * (low ? .5 : 1) * (vf < -.5 ? .6 : 1); let ny = lift * bl * (1 - .15 * s) * S, np = f.idle ? .12 * bl : lerp(.25 + .85 * run, vf > 1 && !low ? -.28 : .05, ss(s, .25, .92));
+        if (gait > .001 && !f.idle) { f.fl = true; this.fly(f, p, sg, s, Ts, v, ux, uz, gait, rk, LL, ny, np, dt); } else { if (f.fl) { f.fl = false; f.hx = f.x + (f.wx || 0) * dt; f.hz = f.z + (f.wz || 0) * dt; f.vx = f.wx || 0; f.vz = f.wz || 0; } f.x = f.hx; f.z = f.hz; spr(f, 'y', ny, 62, dt); spr(f, 'pitch', np, f.idle ? 30 : 34, dt); }
+        f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * ss(s, 0, .85); if (f.idle && s >= 1) sw = false;
       }
       if (!sw) {
-        if (f.sw) { f.sw = f.idle = false; f.s = 0; } const e = Math.exp(-34 * dt); f.x += (f.vx || 0) * dt * .7; f.z += (f.vz || 0) * dt * .7; f.vx = (f.vx || 0) * e; f.vz = (f.vz || 0) * e; spr(f, 'y', 0, 62, dt);
-        const qs = moving ? q / duty : 0; spr(f, 'pitch', moving ? (vf > .5 ? ss(qs, .45, 1) * lerp(.45, .95, run) : ss(qs, .7, 1) * .3) : 0, 34, dt); this.pivot(f, p, out, dt); const far = hyp(f.x - p.x, f.z - p.z) / S; if (far > .95) { const e = 1 - Math.exp(-6 * dt); f.x = lerp(f.x, p.x, e); f.z = lerp(f.z, p.z, e); }
+        if (f.sw) { f.sw = f.idle = f.fl = false; f.s = 0; } const e = Math.exp(-34 * dt); f.x += (f.vx || 0) * dt * .7; f.z += (f.vz || 0) * dt * .7; f.vx = (f.vx || 0) * e; f.vz = (f.vz || 0) * e; spr(f, 'y', 0, 62, dt);
+        const qs = moving ? q / duty : 0; spr(f, 'pitch', moving ? (vf > .5 ? lerp(ss(qs, .45, 1) * lerp(.45, .95, run), ss(qs, .40, 1.05) * lerp(.95, 1.15, rk), gait) : ss(qs, .7, 1) * .3) : 0, lerp(34, 52, gait), dt); this.pivot(f, p, out, dt); const far = hyp(f.x - p.x, f.z - p.z) / S; if (far > .95) { const e = 1 - Math.exp(-6 * dt); f.x = lerp(f.x, p.x, e); f.z = lerp(f.z, p.z, e); }
       }
       if (f.y < 0) f.y = 0;
     }
+  }
+  /** Gamba in volo nella corsa: segue il ciclo vero rispetto all'anca, raccordato con il punto da cui il piede si e' staccato. */
+  fly(f, p, sg, s, Ts, v, ux, uz, gait, rk, LL, ny, np, dt) {
+    const S = this.S, l = this.rig.leg[sg > 0 ? 'L' : 'R'], back = -v * Ts / LL, x = curve(FLY.X, rk, s, back * .55, back * .8) * LL, y = curve(FLY.Y, rk, s) * LL, pt = curve(FLY.P, rk, s), cp = Math.cos(pt), sp = Math.sin(pt), az = (cp * l.A0.z - sp * l.A0.y) * S, ay = (sp * -l.A0.z + cp * l.A0.y + l.toeY) * S; // dalla caviglia alla punta
+    const w = this.k.width * sg * S, c = Math.cos(p.yaw), n = Math.sin(p.yaw), X = p.x + ux * (x - az) + c * w, Z = p.z + uz * (x - az) - n * w, e0 = 1 - ss(s, 0, .42); if (f.gx === undefined) { f.gx = f.x - X; f.gz = f.z - Z; f.gy = f.y - (y - ay); f.gp = f.pitch - pt; }
+    const x0 = f.x, z0 = f.z, id = 1 / Math.max(dt, .001); f.x = lerp(f.hx, X + f.gx * e0, gait); f.z = lerp(f.hz, Z + f.gz * e0, gait); f.wx = (f.x - x0) * id; f.wz = (f.z - z0) * id; const y1 = Math.max(0, lerp(ny, y - ay + f.gy * e0, gait)), p1 = lerp(np, pt + f.gp * e0, gait); f.y_ = (y1 - f.y) / Math.max(dt, .001) * .6; f.y = y1; f.pitch_ = (p1 - f.pitch) / Math.max(dt, .001) * .6; f.pitch = p1; f.vx = lerp(f.vx, 0, gait * ss(s, .8, 1)); f.vz = lerp(f.vz, 0, gait * ss(s, .8, 1));
   }
   pivot(f, p, out, dt) { const e = wrap(p.yaw + out - f.yaw), m = .75; if (Math.abs(e) > m) { f.yaw += (Math.abs(e) - m) * Math.sign(e) * (1 - Math.exp(-25 * dt)); f.pitch = Math.max(f.pitch, .3); } }
 
@@ -128,6 +146,9 @@ export class Animator {
       const sg = SIDE[s], h = this.h[s], sh = R.P['uarm' + s], t = tmp.set(0, 0, 0), pole = tmp2.set(sg * .55, -.25, -.8); let w = 0, c = null, fp = null, vb = B, curl = .38, roll = .1, rate = 14, abs = false; const mine = (p.hand > 0) === (s === 'L');
       // --- braccio libero: oscilla con la corsa
       const sw = -sg * Math.cos(ph) * st; t.set(sg * lerp(.05, .015, run), -L * lerp(.965, .62, run) + Math.max(0, sw) * L * .22 * run, L * lerp(.10, .22, run) + sw * L * lerp(.20, .50, run)); if (sw > 0) t.x -= sg * .10 * run * sw; curl = lerp(.38, .75, run);
+      const gt = (this.gait || 0) * st; if (gt > .01) { // nella corsa il gomito resta piegato e il braccio oscilla dalla spalla: mano dalla tasca al petto
+        const rk = this.rk, sg2 = -sg * Math.cos(ph + .30), am = lerp(.42, .72, rk), th = lerp(-.12, -.20, rk) + am * sg2, fl = lerp(1.35, 1.60, rk) + lerp(.20, .24, rk) * sg2, hl = L * .5;
+        V3.set(sg * lerp(.03, .01, rk) - sg * lerp(.07, .11, rk) * Math.max(0, sg2 + .2), -hl * (Math.cos(th) + Math.cos(th + fl)), hl * (Math.sin(th) + Math.sin(th + fl))); t.lerp(V3, gt); curl = lerp(curl, .62, gt); rate = lerp(rate, 20, gt); }
       if (p.stance) { const on = ctx.onBall, up = on ? (s === 'R') : false; t.set(sg * (up ? .12 : on ? .30 : .36), up ? -.02 : -L * .52, L * (up ? .62 : .52)); t.y += Math.sin(this.t * 7 + sg) * .02; pole.set(sg, -.7, -.35); curl = .12; roll = -1.3; }
       else if (ctx.open) { t.set(-sg * .02, -L * .22, L * .62); pole.set(sg * .8, -.8, -.2); curl = .15; roll = -.9; }
       if (ctx.recv > 0 && !a) { W2M(ball.x, ball.y, ball.z, V3).sub(sh); V3.x += sg * .13; V3.y = clamp(V3.y, -L * .4, L * .5); V3.clampLength(0, L * lerp(.62, .92, ctx.recv)); t.lerp(V3, ctx.recv); pole.set(sg * .9, -.7, -.1); curl = .12; roll = -1.0; rate = 15; }
