@@ -15,7 +15,7 @@ export function think(S, p, dt) {
   if (S.phase === 'ft') return ftThink(S, p, c);
   if (S.phase === 'over' || S.phase === 'tip' || S.phase === 'dead' || S.phase === 'break') return c;
   if (S.inb && S.inb.p === p && (S.phase === 'made' || S.phase === 'inbound')) {
-    if (S.phase === 'made') { if (S.inb.t > .5) go(c, p, clamp(b.x, -3, 3), b.z, { spr: true, stop: .3 }); } else if (S.inb.made) go(c, p, S.inb.x, S.inb.z, { slow: .5, stop: .15 }); return c;
+    if (S.phase === 'made') { if (S.inb.t > .5) go(c, p, clamp(b.x, -3, 3), b.z, { spr: true, stop: .3 }); } else if (S.inb.made) go(c, p, S.inb.x, S.inb.z, { slow: .7, stop: .12, spr: true }); return c;
   }
   // --- palla vagante, passaggio in arrivo, rimbalzo
   if (b.st === 'pass') { if (b.to === p) { const T = Math.max(.05, b.T - b.pt), tx = b.x + b.vx * T, tz = b.z + b.vz * T; go(c, p, tx, tz, { full: true, stop: .12, spr: hyp(tx - p.x, tz - p.z) > 1.5 }); c.look = Math.atan2(b.x - p.x, b.z - p.z); return c; } }
