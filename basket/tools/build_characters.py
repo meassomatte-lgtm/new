@@ -83,6 +83,10 @@ MORPHS = {
     'noseLong': fm(nose__nose_scale_depth_incr=.5, nose__nose_hump_incr=.5, nose__nose_scale_vert_incr=.3),
     'lips': fm(mouth__mouth_lowerlip_volume_incr=.5, mouth__mouth_upperlip_volume_incr=.5, mouth__mouth_scale_horiz_incr=.25),
 }
+# correzioni: donna + etnia non e' la somma dei due morph (altrimenti il viso si deforma)
+_f = dict(gender='female', muscle=.68, weight=.44, height=.55)
+MORPHS['femAsian'] = macro(race='asian', **_f) - base - MORPHS['asian'] - MORPHS['female']
+MORPHS['femCauc'] = macro(race='caucasian', **_f) - base - MORPHS['caucasian'] - MORPHS['female']
 MN = list(MORPHS)
 
 # --------------------------------------------------------------- scheletro
@@ -428,7 +432,7 @@ a0 = [BF[i] for i in keepf]; u0 = [BFU[i] for i in keepf]
 finish('body', STATES, W, tris(a0), np.array([[VT[u[0]], VT[u[i]], VT[u[i + 1]]] for u in u0 for i in range(1, len(u) - 1)]), np.zeros(NV))
 
 # --------------------------------------------------- proxy mhclo (capelli, scarpe...)
-def proxy(name, path, bones=None, face_filter=None, post=None):
+def proxy(name, path, bones=None, face_filter=None, post=None, trunk=False):
     j = json.load(open(path)); ref = np.array(j['ref_vIdxs']); ww = np.array(j['weights']); of = np.array(j['offsets']) * S
     F, FU, i, fa = [], [], 0, j['faces']; uv = np.array(j['uvs'][0]).reshape(-1, 2)
     while i < len(fa):
@@ -444,6 +448,9 @@ def proxy(name, path, bones=None, face_filter=None, post=None):
     fit = lambda P: (P[ref] * ww[:, :, None]).sum(1) + of
     w = np.clip((W[ref] * ww[:, :, None]).sum(1), 0, None)
     if bones: w = np.zeros_like(w); w[:, BI[bones]] = 1
+    if trunk:                                                 # capelli lunghi: seguono testa e busto, mai le braccia
+        arms = [i for n, i in BI.items() if n[:-1] in ('clav', 'uarm', 'farm', 'ftw', 'hand')]
+        w[:, BI['chest']] += w[:, arms].sum(1); w[:, arms] = 0
     w /= w.sum(1, keepdims=True)
     Ps = [fit(P) for P in STATES]
     if post: Ps = [post(p, i) for i, p in enumerate(Ps)]
@@ -454,7 +461,18 @@ def proxy(name, path, bones=None, face_filter=None, post=None):
     return Ps[0], F, FU, uv
 HAIR = {'short01': 'short01', 'short02': 'short02', 'short03': 'short03', 'short04': 'short04', 'afro01': 'afro01', 'ponytail01': 'ponytail01', 'bob02': 'bob02', 'long01': 'long01'}
 P_ = f'{NPM}/proxies'
-for h in HAIR: proxy('hair_' + h, f'{P_}/hair/{h}/{h}.json', None if h in ('long01', 'bob02', 'ponytail01') else 'head')
+def long_post(p, i):
+    """Raccoglie i capelli lunghi sulla schiena: niente mantello largo quanto le spalle, e mai dentro il corpo."""
+    J = JST[i]; ny = J['neck'][1] + .03; p = p.copy()
+    k = np.clip((ny + .05 - p[:, 1]) / .16, 0, 1); k = k * k * (3 - 2 * k)
+    lim = .092; ax = np.abs(p[:, 0]); nx = np.where(ax > lim * .6, lim * .6 + (lim * .4) * np.tanh((ax - lim * .6) / .12), ax)
+    p[:, 0] = np.sign(p[:, 0]) * (ax * (1 - k) + nx * k)
+    N = vnormals(STATES[i], BT); bv = np.unique(np.concatenate([np.asarray(f) for f in BF])); tr = cKDTree(STATES[i][bv])
+    for _ in range(4):
+        d, q = tr.query(p); b = STATES[i][bv][q]; n = N[bv][q]; h = ((p - b) * n).sum(1)
+        need = np.where(p[:, 1] < ny + .02, .022, .0); push = np.clip(need - h, 0, .06) * (need > 0); p = p + n * push[:, None]
+    return p
+for h in HAIR: proxy('hair_' + h, f'{P_}/hair/{h}/{h}.json', None if h in ('long01', 'bob02', 'ponytail01') else 'head', trunk=h in ('long01', 'bob02', 'ponytail01'), post=long_post if h == 'long01' else None)
 for b in ('eyebrow001', 'eyebrow009', 'eyebrow012', 'eyebrow006'): proxy('brow_' + b, f'{P_}/eyebrows/{b}/{b}.json', 'head')
 proxy('lashes', f'{P_}/eyelashes/Eyelashes01/Eyelashes01.json', 'head')
 def shoe_post(p, i):
@@ -487,6 +505,10 @@ for n, p in parts.items():
              pos=put(np.round((P[0] - lo) / np.maximum(hi - lo, 1e-9) * 65535).astype(np.uint16)),
              ds=[float(x) for x in np.round(ds, 6)], d=put(np.round(D / ds[:, None, None] * 127).astype(np.int8)),
              wi=put(p['wi']), wq=put(p['wq']), pidx=put(p['pidx'].astype(np.uint16)), uv=put(p['uv'].astype(np.uint16)), idx=put(p['idx'].astype(np.uint16)))
+    # sul viso l'arrotondamento a 8 bit dei morph grandi si vede (grinze): tengo anche il resto, solo per la testa
+    hd = np.where(p['wi'] == BI['head'], p['wq'], 0).sum(1) > 60
+    if n == 'body':
+        q = D / ds[:, None, None] * 127; r = np.round((q - np.round(q)) * 254).astype(np.int8); r[:, ~hd] = 0; r[ds < .012] = 0; e['r'] = put(r)
     if p['attr'] is not None and np.abs(p['attr']).max() > 0: e['attr'] = put(np.clip(np.round(p['attr'] * 1000), 0, 255).astype(np.uint8))
     head['parts'][n] = e
 hj = json.dumps(head, separators=(',', ':')).encode()
@@ -566,7 +588,7 @@ temple = sm(np.abs(px), .052, .066) * sm(eyeZ - pz, .02, .05)
 low = np.where(pz < jb['head'][2] + .012, nkY + .045, eyeY - .012)                       # nuca / basette
 line = np.where(eyeZ - pz > .038, low, hl)
 line = hl * (1 - sm(eyeZ - pz, .030, .060)) + low * sm(eyeZ - pz, .030, .060)
-earm = ((np.abs(px) > .0745) & (py < eyeY + .018) & (py > eyeY - .06))
+earm = (np.abs(px) > .0745) & ((((py - eyeY + .020) / .037) ** 2 + ((pz - jb['head'][2] - .012) / .026) ** 2) < 1)
 sc = sm(py, line - .004, line + .006) * (hwm > .3) * hM * ~earm
 mouthY = eyeY - .073; chinY = eyeY - .118
 dz = eyeZ - pz

@@ -12,6 +12,7 @@ import * as Save from './save.js';
 import { Hud } from './hud.js';
 import { Ui } from './ui.js';
 import { loadFonts } from './fonts.js';
+import { clamp } from './moves.js';
 
 const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search);
 
@@ -47,15 +48,20 @@ class App {
     const F = $('#full'); if (document.fullscreenEnabled) F.hidden = false; F.onclick = () => document.fullscreenElement ? document.exitFullscreen().catch(() => { }) : this.fs(); document.addEventListener('fullscreenchange', () => { F.setAttribute('aria-label', document.fullscreenElement ? 'Esci da schermo intero' : 'Schermo intero'); if (!document.fullscreenElement && this.state === 'play' && this.wasFs) this.pause(true); this.wasFs = !!document.fullscreenElement; });
     addEventListener('pointerdown', () => this.audio.start(), { capture: true }); addEventListener('keydown', () => this.audio.start(), { capture: true }); document.addEventListener('click', (e) => { if (e.target.closest('#menu button')) this.audio.ui(e.target.closest('.go')); });
     $('#turnx').onclick = () => { this.portOk = true; }; const po = matchMedia('(orientation:portrait) and (pointer:coarse)'); this.turned = () => { const v = po.matches && !this.portOk && this.state === 'play'; if (v !== this.tv) { this.tv = v; $('#turn').classList.toggle('on', v); } return v; };
-    const c = document; let d = null; c.addEventListener('pointerdown', (e) => { if (this.pv && e.target.closest('canvas')) d = e.clientX; }); c.addEventListener('pointermove', (e) => { if (d !== null && this.pv) { this.pv.yaw += (e.clientX - d) * .009; d = e.clientX; } }); c.addEventListener('pointerup', () => d = null); c.addEventListener('pointercancel', () => d = null); document.addEventListener('gesturestart', (e) => e.preventDefault());
+    const c = document; let d = null; c.addEventListener('pointerdown', (e) => { if (this.pv && e.target.closest('canvas')) d = e.clientX; }); c.addEventListener('pointermove', (e) => { if (d !== null && this.pv) { if (Math.abs(e.clientX - d) > 1) $('.giro')?.classList.add('via'); this.pv.yaw += (e.clientX - d) * .009; d = e.clientX; } }); c.addEventListener('pointerup', () => d = null); c.addEventListener('pointercancel', () => d = null); document.addEventListener('gesturestart', (e) => e.preventDefault());
     addEventListener('keydown', (e) => { if (this.state === 'play' || !/^Arrow(Up|Down)$/.test(e.code) || /INPUT/.test(e.target.tagName)) return; e.preventDefault(); this.nav(e.code === 'ArrowDown' ? 1 : -1); });
   }
   nav(d) { const L = [...document.querySelectorAll('#menu button, #menu input, #stats button')].filter(e => e.offsetParent), i = L.indexOf(document.activeElement); L[(i + d + L.length) % L.length]?.focus(); }
   fs() { const e = document.documentElement; try { e.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { } }
-  setOff() { const W = innerWidth, H = innerHeight, c = this.gfx.cam, p = W < H; let [x, y] = this.off; if (p) { y = Math.max(x, y) * 1.0; x = 0; } if (x || y) c.setViewOffset(W, H, -W * x, H * y, W, H); else c.clearViewOffset(); c.aspect = W / H; c.updateProjectionMatrix(); }
+  /** Parte dello schermo non coperta dal menu, in pixel: li' sta il personaggio. Pannello di lato oppure dal basso, secondo com'e' tenuto lo schermo. */
+  freeRect() {
+    const W = innerWidth, H = innerHeight, s = $('#menu .scr'), r = s?.getBoundingClientRect(), css = getComputedStyle(document.documentElement), px = (n) => parseFloat(css.getPropertyValue(n)) || 0; let o = { l: 0, t: 0, r: W, b: H }; if (r && r.height) o = r.width > W * .8 ? { l: 0, t: 0, r: W, b: r.top } : { l: r.right, t: 0, r: W - px('--sr'), b: H }; o.t = px('--st');
+    const m = $('#menu'); m.style.setProperty('--fl', o.l + 'px'); m.style.setProperty('--fr', W - o.r + 'px'); m.style.setProperty('--fb', H - o.b + 'px'); return this.free = o;
+  }
+  setOff() { if (this.pv) { this.freeRect(); return; } const W = innerWidth, H = innerHeight, c = this.gfx.cam, p = W < H; let [x, y] = this.off; if (p) { y = Math.max(x, y) * 1.0; x = 0; } if (x || y) c.setViewOffset(W, H, -W * x, H * y, W, H); else c.clearViewOffset(); c.aspect = W / H; c.updateProjectionMatrix(); }
 
   // ---------------------------------------------------------------- schermate
-  onScreen(n) { const ed = n === 'giocatore'; if (this.state === 'play' || this.state === 'pause') { this.off = [0, 0]; } else { this.off = ed ? [.20, 0] : n === 'home' ? [.10, 0] : [.18, 0]; } this.setOff(); if (ed && !this.pv) this.openEditor(); else if (!ed && this.pv) this.closeEditor(); $('#full').style.visibility = this.state === 'play' ? 'hidden' : ''; }
+  onScreen(n) { const ed = n === 'giocatore'; if (this.state === 'play' || this.state === 'pause') { this.off = [0, 0]; } else { this.off = ed ? [.20, 0] : n === 'home' ? [.10, 0] : [.18, 0]; } if (ed && !this.pv) this.openEditor(); else if (!ed && this.pv) this.closeEditor(); this.setOff(); $('#full').style.visibility = this.state === 'play' ? 'hidden' : ''; }
   openEditor() { const m = this.save.me; const c = new Character(m.look, kitOf(teamById(this.save.cfg.home), m.number, m.name), { quality: 'high', skinSize: 1024, kitSize: 1024 }); this.match.root.visible = false; this.gfx.scene.add(c.root); this.pv = { c, an: new Animator(c, 0), yaw: .25, k: null, t: 0, z: 'io' }; }
   closeEditor() { this.gfx.scene.remove(this.pv.c.root); this.pv.c.dispose(); this.pv = null; this.match.root.visible = true; this.match.cam.cut = true; this.store(); }
   zoom(t) { if (this.pv) { this.pv.z = t; this.pv.yaw = t === 'scarpe' ? .85 : t === 'viso' || t === 'capelli' ? .38 : .25; } }
@@ -97,11 +103,14 @@ class App {
   frame(dt, I) { const m = this.match; if (this.pv) this.preview(dt); else m.update(dt, this.state === 'play' ? I : null); this.hud.update(dt); if (m.show?.on) m.show.render(this.gfx); else this.gfx.render(this.arena); }
   /** Con la grafica automatica, se nel menu il computer fatica si passa al livello sotto. */
   bench(ms, dt) { if (this.opt.quality !== 'auto' || this.state !== 'menu' || this.pv || this.done || Q.get('q')) return; this.bt = (this.bt || 0) + dt; if (this.bt < 7) return; if (this.gfx.scale < .8 && this.gfx.level !== 'bassa') { this.auto = this.gfx.level === 'alta' ? 'media' : 'bassa'; this.bt = 0; this.setQuality(); } else this.done = true; }
+  /** Cosa si inquadra per ogni scheda: centro e altezza della zona, larghezza, distanza. La distanza e' fissa e si adatta l'angolo: cosi' il personaggio ha le stesse proporzioni su telefono, tablet e computer. */
   preview(dt) {
-    const p = this.pv, k = this.save.me.look, cam = this.gfx.cam; p.t += dt; const H = k.height, Z = { io: [H * .52, H * 2.35], viso: [H * .925, .92], capelli: [H * .935, 1.05], abiti: [H * .55, H * 2.1], scarpe: [.16, 1.25] }[p.z]; p.k ||= [...Z]; const e = 1 - Math.exp(-dt * 6); p.k[0] += (Z[0] - p.k[0]) * e; p.k[1] += (Z[1] - p.k[1]) * e; const port = cam.aspect < .85 ? 1.25 : 1, d = p.k[1] * port;
-    p.an.update(dt, p.s ||= { h: H, x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, hand: -1, dr: 0, act: null, hang: 0, warp: 0 }, { x: 0, y: 0, z: 9 }, { look: [Math.sin(-p.yaw) * 1.5 + .3 * Math.sin(p.t * .5), H * .95, 1 + Math.cos(p.yaw) * 3] }); p.s.h = H; p.s.yaw = p.yaw; p.s.warp = Math.round(p.yaw * 8);
-    const scarpe = p.z === 'scarpe'; cam.position.set(0, p.k[0] + (scarpe ? .30 : .06) * p.k[1], 1 + d * 1.25); cam.lookAt(0, p.k[0], 1); if (cam.fov !== 34) { cam.fov = 34; cam.updateProjectionMatrix(); } this.arena.update(dt, { x: 0, y: 0, z: 90 }, { x: 0, z: 0 });
+    const p = this.pv, k = this.save.me.look, cam = this.gfx.cam; p.t += dt; const H = k.height, Z = { io: [H * .505, H * 1.07, .98, 5.6], viso: [H - .150, .47, .44, 1.45], capelli: [H - .125, .54, .46, 1.55], abiti: [H * .505, H * 1.07, .98, 5.1], scarpe: [.205, .47, .66, 1.75] }[p.z]; p.k ||= [...Z]; const e = 1 - Math.exp(-dt * 6); for (let i = 0; i < 4; i++) p.k[i] += (Z[i] - p.k[i]) * e;
+    p.an.update(dt, p.s ||= { h: H, x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, hand: -1, dr: 0, act: null, hang: 0, warp: 0 }, { x: 0, y: 0, z: 9 }, { look: [Math.sin(LATO) * 3 - Math.sin(p.yaw) * 1.5 + .3 * Math.sin(p.t * .5), H * .95, 1 + Math.cos(LATO + p.yaw) * 3] }); p.s.h = H; p.s.yaw = p.yaw + LATO; p.s.warp = Math.round(p.yaw * 8);
+    const W = innerWidth, Hp = innerHeight, f = this.free || this.freeRect(), fw = Math.max(80, f.r - f.l - 16), fh = Math.max(80, f.b - f.t - 44), [y, a, w, d] = p.k, s = Math.max(a / fh, w / fw) * Hp, fov = clamp(2 * Math.atan(s / 2 / d) * 180 / Math.PI, 6, 80), t = p.t0 = clamp((p.t0 ?? 0) + (p.z === 'scarpe' ? dt : -dt) * 2.4, 0, 1), up = .03 + .24 * t * t * (3 - 2 * t);
+    cam.position.set(Math.sin(LATO) * d, y + up * d, 1 + Math.cos(LATO) * d); cam.lookAt(0, y, 1); cam.fov = fov; cam.aspect = W / Hp; cam.setViewOffset(W, Hp, W / 2 - (f.l + f.r) / 2, Hp / 2 - (f.t + 12 + (f.b - f.t - 36) / 2), W, Hp); this.arena.update(dt, { x: 0, y: 0, z: 90 }, { x: 0, z: 0 });
   }
 }
+const LATO = .40; // inquadratura di tre quarti: il canestro non spunta dietro la testa
 const tick = () => new Promise(r => setTimeout(r, 0)), wait = (ms) => new Promise(r => setTimeout(r, ms));
 const app = window.APP = new App(); app.boot().catch(e => { console.error(e); $('#loadt').textContent = 'Qualcosa non si è caricato. Ricarica la pagina per riprovare.'; });

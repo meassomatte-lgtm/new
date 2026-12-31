@@ -29,7 +29,7 @@ export async function loadCharacters(onProgress = () => {}) {
   for (const [k, p] of Object.entries(head.parts)) {
     const q = g(Uint16Array, p.pos), pos = new Float32Array(q.length);
     for (let i = 0; i < q.length; i++) pos[i] = p.lo[i % 3] + q[i] / 65535 * (p.hi[i % 3] - p.lo[i % 3]);
-    parts[k] = { n: p.np, pos, ds: p.ds, d: g(Int8Array, p.d), wi: g(Uint8Array, p.wi), wq: g(Uint8Array, p.wq), pidx: g(Uint16Array, p.pidx), uv: g(Uint16Array, p.uv), idx: g(Uint16Array, p.idx), attr: p.attr ? g(Uint8Array, p.attr) : null };
+    parts[k] = { n: p.np, pos, ds: p.ds, d: g(Int8Array, p.d), r: p.r ? g(Int8Array, p.r) : null, wi: g(Uint8Array, p.wi), wq: g(Uint8Array, p.wq), pidx: g(Uint16Array, p.pidx), uv: g(Uint16Array, p.uv), idx: g(Uint16Array, p.idx), attr: p.attr ? g(Uint8Array, p.attr) : null };
   }
   const img = {}; TEX.forEach((t, i) => img[t.replace('.webp', '')] = imgs[i]);
   DB = { ...head, parts, img, tex: {}, boneIndex: Object.fromEntries(head.bones.map((b, i) => [b[0], i])) };
@@ -41,7 +41,7 @@ export const SKIN_TONES = ['#f3d3bd', '#e8bf9f', '#d9a57e', '#c68c62', '#a96f48'
 export const HAIR_COLORS = ['#0c0a09', '#1f1511', '#3a2519', '#5e3c22', '#8a5a2e', '#b98a4a', '#d9bf86', '#8c2f1c', '#8f8f92', '#e9e6df', '#2a4fd0', '#c02a4e'];
 export const HAIRS = [
   { id: 'rasato', name: 'Rasato' }, { id: 'pelato', name: 'Pelato' }, { id: 'sfumato', name: 'Sfumato', mesh: 'short04', fade: true },
-  { id: 'corto', name: 'Corto', mesh: 'short01' }, { id: 'mosso', name: 'Mosso', mesh: 'short02' }, { id: 'ciuffo', name: 'Riga in mezzo', mesh: 'short03' },
+  { id: 'corto', name: 'Corto', mesh: 'short01' }, { id: 'mosso', name: 'Mosso', mesh: 'short02' }, { id: 'ciuffo', name: 'Ciuffo', mesh: 'short03' },
   { id: 'afro', name: 'Afro', mesh: 'afro01' }, { id: 'coda', name: 'Coda', mesh: 'ponytail01' }, { id: 'caschetto', name: 'Caschetto', mesh: 'bob02' }, { id: 'lungo', name: 'Lungo', mesh: 'long01' }];
 export const BEARDS = [{ id: 'no', name: 'Senza' }, { id: 'ombra', name: 'Ombra' }, { id: 'corta', name: 'Corta' }, { id: 'piena', name: 'Piena' }];
 export const EYES = [['Castani', '#4a2c17'], ['Nocciola', '#7a5426'], ['Verdi', '#4e6b3a'], ['Azzurri', '#4d7fa8'], ['Grigi', '#7b858c'], ['Neri', '#1c110b']];
@@ -60,7 +60,7 @@ export const DEFAULT_LOOK = {
 function morphWeights(k) {
   const m = {};
   if (k.race === 'caucasian') m.caucasian = 1; else if (k.race === 'asian') m.asian = 1; else if (k.race === 'mix') m.caucasian = .5;
-  if (k.gender === 'f') m.female = 1;
+  if (k.gender === 'f') { m.female = 1; m.femAsian = m.asian || 0; m.femCauc = m.caucasian || 0; } /* donna + etnia: correzione del viso */
   if (k.build < 0) m.slim = -k.build; else m.strong = k.build;
   m.tall = THREE.MathUtils.clamp((k.height - 1.88) * .8, 0, .3);
   if (k.face === 'long') m.faceLong = 1; if (k.face === 'round') m.faceRound = 1; if (k.face === 'square') m.faceSquare = 1;
@@ -73,7 +73,7 @@ function buildGeo(part, mw, attrName) {
   const D = DB, P = D.parts[part], n = P.n, pos = P.pos.slice();
   D.morphs.forEach((m, k) => {
     const w = mw[m]; if (!w) return; const s = w * P.ds[k] / 127, o = k * n * 3;
-    for (let i = 0; i < n * 3; i++) pos[i] += P.d[o + i] * s;
+    if (P.r) for (let i = 0; i < n * 3; i++) pos[i] += (P.d[o + i] + P.r[o + i] / 254) * s; else for (let i = 0; i < n * 3; i++) pos[i] += P.d[o + i] * s;
   });
   const nor = new Float32Array(n * 3), idx = P.idx, pi = P.pidx;
   for (let i = 0; i < idx.length; i += 3) {
@@ -98,6 +98,21 @@ function buildGeo(part, mw, attrName) {
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.2);
   return g;
+}
+
+/* La fascia stringe i capelli: ogni punto dei capelli che cade sotto la fascia rientra appena sotto il tessuto. */
+function squeeze(hair, band) {
+  const N = 40, b = band.attributes.position, h = hair.attributes.position; let cx = 0, cz = 0;
+  for (let i = 0; i < b.count; i++) { cx += b.getX(i); cz += b.getZ(i); } cx /= b.count; cz /= b.count;
+  const R = new Float32Array(N), C = new Float32Array(N), lo = new Float32Array(N).fill(9), up = new Float32Array(N).fill(-9);
+  for (let i = 0; i < b.count; i++) { const x = b.getX(i) - cx, z = b.getZ(i) - cz, y = b.getY(i), a = Math.floor((Math.atan2(z, x) / Math.PI * .5 + .5) * N) % N; R[a] += Math.hypot(x, z); C[a]++; lo[a] = Math.min(lo[a], y); up[a] = Math.max(up[a], y); }
+  for (let k = 0; k < 2; k++) for (let a = 0; a < N; a++) if (!C[a]) { const q = C[(a + 1) % N] ? (a + 1) % N : (a + N - 1) % N; if (C[q]) { R[a] = R[q]; C[a] = C[q]; lo[a] = lo[q]; up[a] = up[q]; } }
+  for (let i = 0; i < h.count; i++) {
+    const x = h.getX(i) - cx, z = h.getZ(i) - cz, y = h.getY(i), r = Math.hypot(x, z), u = (Math.atan2(z, x) / Math.PI * .5 + .5) * N - .5, a = (Math.floor(u) + N) % N, q = (a + 1) % N, f = u - Math.floor(u); if (!C[a] || !C[q]) continue;
+    const L = (A, B) => A * (1 - f) + B * f, d = Math.max(0, L(lo[a], lo[q]) - y, y - L(up[a], up[q])), lim = L(R[a] / C[a], R[q] / C[q]) - .005 + Math.max(0, d - .010) * 1.5;
+    if (r > lim) h.setXYZ(i, cx + x * lim / r, y, cz + z * lim / r);
+  }
+  hair.computeVertexNormals();
 }
 
 // ---------------------------------------------------------------- texture condivise
@@ -315,7 +330,7 @@ export class Character {
     const hc = new THREE.Color(HAIR_COLORS[k.hairColor]);
     const hairM = (n, o = {}) => new THREE.MeshStandardMaterial({ map: hairTex(n), color: hc.clone().multiplyScalar(o.k ?? 1.9).addScalar(.012), alphaTest: o.at ?? .42, side: THREE.DoubleSide, roughness: .62, envMapIntensity: .7, alphaToCoverage: hi });
     const H = HAIRS.find(h => h.id === k.hair);
-    if (H && H.mesh) add('hair_' + H.mesh, hairM('hair_' + H.mesh, H.mesh === 'afro01' ? { k: 1.5, at: .5 } : {}));
+    const hm = H && H.mesh && add('hair_' + H.mesh, hairM('hair_' + H.mesh, H.mesh === 'afro01' ? { k: 1.5, at: .5 } : {}));
     add('brow_eyebrow' + BROWS[k.brows], new THREE.MeshStandardMaterial({ map: hairTex('brow_eyebrow' + BROWS[k.brows]), color: hc.clone().multiplyScalar(.8), transparent: true, depthWrite: false, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 }), { shadow: false, order: 1 });
     add('lashes', new THREE.MeshStandardMaterial({ map: hairTex('lashes'), color: '#0a0806', transparent: true, depthWrite: false, side: THREE.DoubleSide }), { shadow: false, order: 1 });
     // divisa
@@ -330,7 +345,7 @@ export class Character {
     for (const s of ['L', 'R']) {
       if (k['sleeve' + s]) add('sleeve' + s, solid(k.accColor, .7)); if (k['wrist' + s]) add('wrist' + s, solid(k.accColor, .95)); if (k['leg' + s]) add('legsleeve' + s, solid(k.accColor, .7));
     }
-    if (k.headband) add('headband', solid(k.headbandColor, .95));
+    if (k.headband) { const f = add('headband', solid(k.headbandColor, .95)); if (hm) squeeze(hm.geometry, f.geometry); }
     if (k.glasses !== 'no') this.addGlasses(k.glasses);
     this.scaleK = k.height / (1.96 * this.heightFactor(mw)); this.root.scale.setScalar(this.scaleK);
   }
