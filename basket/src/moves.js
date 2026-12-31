@@ -45,6 +45,11 @@ export function dribbleShape(p) {
  * p: {h, hand, dr, dribbling, protect, act, vx, vz, hold:[x,y,z]}
  */
 export function ballLocal(p) {
+  const r = rawLocal(p), a = p.act; if (a && a.kind === 'move' || p.dribbling && !a) return r;
+  const y = r[1], w = ss(y, .55, .72) * (1 - ss(y, p.h * .90, p.h)), R = .27, z = r[2] / R; if (w <= 0 || z * z >= 1) return r;      // la palla gira attorno al busto, non lo attraversa
+  const b = a ? a.b0 : p.db, s = b && Math.abs(b[0]) > .02 ? Math.sign(b[0]) : p.hand, x = r[0] * s, n = R * (1 - z * z) * w; return x >= n ? r : [s * n, y, r[2]];
+}
+function rawLocal(p) {
   const k = p.h / 1.95, h = p.hand, a = p.act;
   if (a) {
     const u = clamp(a.t / a.d, 0, 1), m = a.n;

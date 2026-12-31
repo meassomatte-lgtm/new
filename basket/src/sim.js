@@ -62,7 +62,7 @@ export class Sim {
     this.place(inb, sgn * (C.HW + .42), z, sgn > 0 ? -Math.PI / 2 : Math.PI / 2);
     R.forEach((p, i) => { const fx = sgn * (i ? -1.5 : 3.2), fz = clamp(z + (i ? d * 2.6 : -d * 1.6), -C.HL + 1, C.HL - 1); this.place(p, fx, fz, Math.atan2(sgn * 9 - fx, z - fz)); });
     O.forEach((p, i) => { const m = P[i]; const h = this.hoop(T); const mk = R[i] || inb; const tx = mk === inb ? sgn * 5.6 : lerp(mk.x, h.x, .18), tz = mk === inb ? lerp(z, h.z, .16) : lerp(mk.z, h.z, .18); this.place(p, tx, tz, Math.atan2(sgn * 8 - tx, z - tz)); });
-    this.phase = 'inbound'; this.pt = 0; this.inb = { p: inb, got: true, x: sgn * (C.HW + .42), z, t: 0, made: false }; this.give(inb, 'inb'); this.setPoss(T, n.sc ?? 24, true); this.emit('warp');
+    this.phase = 'inbound'; this.pt = 0; this.inb = { p: inb, got: true, x: sgn * (C.HW + .42), z, t: 0, made: false }; this.give(inb, 'inb'); this.spread(); this.setPoss(T, n.sc ?? 24, true); this.emit('warp');
   }
   setPoss(team, sc = 24, force) { if (this.poss !== team || force) { if (this.uno && this.poss !== team && this.phase === 'live') this.clr = false; /* palla recuperata: prima di tirare si esce dall'arco */ this.poss = team; this.sc = sc; this.emit('poss', { team }); this.players.forEach(p => { p.ai.role = null; p.ai.drive = 0; }); } }
   give(p, act) {
@@ -333,14 +333,23 @@ export class Sim {
   }
   /** Uno contro uno: chi difende piantato davanti non si sposta a spallate. Per passare bisogna batterlo con un palleggio o girargli attorno. */
   wall(h, q, dx, dz) { if (this.holder !== h || (h.act && h.act.kind !== 'catch') || q.y > .05 || (q.act && (q.act.n === 'stag' || q.act.n === 'fall' || q.act.n === 'steal'))) return 0; const hp = this.hoop(h.team), l = hyp(hp.x - h.x, hp.z - h.z) || 1, f = (dx * (hp.x - h.x) + dz * (hp.z - h.z)) / l; return f > .35 ? 1 + 7 * clamp((f - .35) / .4, 0, 1) : 0; }
+  /** Un attimo prima dello scontro chi corre si prepara e frena: niente botte a tutta velocita' che cambiano direzione di colpo. */
+  brace(a, c, dx, dz, gap, ma, mc) {
+    const fly = (p) => p.y > 0 || (p.act && p.act.kind === 'fin'), r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz), cap = 2.9 + gap * 8.5; if (r <= cap || this.phase === 'ft') return; const fa = fly(a), fc = fly(c); if (fa && fc) return;
+    const w = Math.min(r - cap, .8), ka = fa ? 0 : fc ? 1 : mc / (ma + mc), kc = 1 - ka; a.vx -= dx * w * ka; a.vz -= dz * w * ka; c.vx += dx * w * kc; c.vz += dz * w * kc;
+  }
+  /** Dopo un cambio di scena nessuno parte addosso a un altro. */
+  spread() {
+    const P = this.players, fix = this.ball.holder; for (let k = 0; k < 24; k++) { let go = false; for (let i = 0; i < P.length - 1; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], c = P[j]; let dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz); if (d >= .95) continue; go = true; if (d < 1e-3) { dx = Math.cos(i * 2 + j); dz = Math.sin(i * 2 + j); d = 1e-3; } else { dx /= d; dz /= d; } const o = .95 - d + .01, ka = a === fix ? 0 : c === fix ? 1 : .5; a.x -= dx * o * ka; a.z -= dz * o * ka; c.x += dx * o * (1 - ka); c.z += dz * o * (1 - ka); } if (!go) break; }
+  }
   /** Contatti: i corpi si frenano a vicenda in pochi istanti (mai in un colpo solo) e non si attraversano. */
   collide() {
     const P = this.players, R = .60, fin = (p) => p.act && p.act.kind === 'fin' && p.act.t < p.act.rel, mass = (p) => (p.act && p.act.n === 'screen' ? 12 : p.act && p.act.kind === 'fin' ? 6 : p.act && (p.act.n === 'stag' || p.act.n === 'fall') ? .35 : p.stance ? 2.2 : 1) * (.8 + .5 * (p.r.str ?? .5)) * (this.holder === p ? .9 : 1);
     for (let i = 0; i < P.length - 1; i++) for (let j = i + 1; j < P.length; j++) {
-      const a = P[i], c = P[j]; let dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz); if (d >= R) continue; if (d < 1e-3) { dx = Math.cos(i * 2 + j); dz = Math.sin(i * 2 + j); d = 1; } else { dx /= d; dz /= d; }
+      const a = P[i], c = P[j]; let dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz); if (d >= R) { if (d < R + .55) this.brace(a, c, dx / d, dz / d, d - R, mass(a), mass(c)); continue; } if (d < 1e-3) { dx = Math.cos(i * 2 + j); dz = Math.sin(i * 2 + j); d = 1; } else { dx /= d; dz /= d; }
       const fa = fin(a), fc = fin(c); let ma = mass(a), mc = mass(c); if (this.uno && this.phase === 'live') { const w = this.wall(a, c, dx, dz) - this.wall(c, a, -dx, -dz); if (w > 0) mc *= w; else if (w < 0) ma *= -w; } if (fa && !fc) ma = 1e6; else if (fc && !fa) mc = 1e6; const ka = mc / (ma + mc), kc = ma / (ma + mc), deep = R - Math.min(d, R), o = Math.min(deep * (deep > .16 ? .5 : .28), .06);
       if (!fa) { a.x -= dx * o * ka; a.z -= dz * o * ka; } if (!fc) { c.x += dx * o * kc; c.z += dz * o * kc; }
-      const r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz); if (r > 0) { const w = r * clamp(.13 + deep * 3.6, 0, 1); a.vx -= dx * w * ka; a.vz -= dz * w * ka; c.vx += dx * w * kc; c.vz += dz * w * kc; }
+      const r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz); if (r > 0) { const w = Math.min(r * clamp(.13 + deep * 3.6, 0, 1), 1.9); a.vx -= dx * w * ka; a.vz -= dz * w * ka; c.vx += dx * w * kc; c.vz += dz * w * kc; }
       { const key = i * 8 + j, L = this.bump ||= {}; if (r > 2.4 && this.t - (L[key] ?? -9) > .6) { L[key] = this.t; this.emit('contact', { a: a.id, b: c.id, v: r, foe: a.team !== c.team, x: a.x + dx * d / 2, z: a.z + dz * d / 2, dx, dz }); } }
       // fallo sul tiro
       const h = this.holder || (this.ball.shot && this.ball.shot.t < .15 ? this.ball.shot.p : null); if (h && (h === a || h === c)) { const q = h === a ? c : a, s = h.act; if (q.team !== h.team && s && (s.kind === 'shot' || s.kind === 'fin') && s.n !== 'ft' && !s.fchk && q.y > .05 && s.t > .2) { s.fchk = true; const v = hyp(q.vx, q.vz); if (this.rnd() < .13 + .07 * clamp(v - .5, 0, 3)) this.shootingFoul(q, h); } }

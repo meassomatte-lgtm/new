@@ -98,3 +98,4 @@ table{border-collapse:collapse;width:100%;font:500 16px Barlow,sans-serif}th,td{
 @media(orientation:portrait) and (min-width:700px){.scr:not(.ed) .teams{grid-template-columns:repeat(10,minmax(0,1fr))}.scr>*{margin-left:34px;margin-right:34px}.scr .body{margin-left:30px!important;margin-right:24px!important}.nav button{min-height:54px;font-size:32px}}
 @media(min-width:1700px) and (min-height:900px){.scr{zoom:1.25}}
 #menu:not([hidden])~#hud #pause{display:none}@media(orientation:portrait) and (max-width:760px){#menu:not([hidden])~#hud:not([hidden]) #bug{display:none}}
+@media(max-width:480px){table{font-size:13px}th,td{padding:5px 2.5px;white-space:nowrap}th{font-size:11.5px}}

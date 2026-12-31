@@ -62,7 +62,7 @@ export class Animator {
     const tw = g1 * st * lerp(.09, .20, run) * Math.cos(ph) - g * gb.hy, lean = g * (gb.tl + k.pitch - T.lean); let hipP = lerp(k.pitch, lean * .45, g), hipRo = k.roll + g1 * st * .035 * Math.sin(ph) * (1 - run * .4) + g * gb.hr;
     P.sp = lerp(k.sp, lean * .55 + Math.max(0, k.sp - .05 - .09 * run), g) + breath * 2; P.sy = k.sy - k.hyaw * .9 + (g1 * st * lerp(.09, .20, run) * Math.cos(ph)) * 1.9 + g * (gb.cy - gb.hy); P.sr = -k.roll * .5 + g * (gb.cr - gb.hr) * .8;
     if (fall > 0) { P.hip.y = lerp(P.hip.y, .17, fall); P.hip.z -= .18 * fall; hipP = lerp(hipP, -.42, fall); P.sp = lerp(P.sp, .28, fall); }
-    if (an === 'dunk') { this.hs = p.hang > 0 ? (this.hs || 0) + dt * 7.5 : 0; if (p.hang > 0) hipP = -.16 - .20 * Math.sin(this.hs); } // appeso: il corpo dondola
+    if (an === 'dunk') { this.hs = p.hang > 0 ? (this.hs || 0) + dt * 7.5 : 0; } spr(k, 'hg', an === 'dunk' && p.hang > 0 ? 1 : 0, 20, dt); if (k.hg > .002) { hipP = lerp(hipP, -.16 - .20 * Math.sin(this.hs || 0), Math.min(1, k.hg)); } // appeso: il corpo dondola
     qEuler(P.hipR, hipP, k.hyaw - tw, hipRo);
     // ---------------------------------------------------------- piedi in spazio modello
     const W2M = (x, y, z, o) => { const dx = x - p.x, dz = z - p.z; return o.set((cy * dx - sy * dz) / S, (y - p.y) / S, (sy * dx + cy * dz) / S); };
@@ -78,6 +78,7 @@ export class Animator {
         const wA = k.air; pf.p.x = lerp(pf.p.x, ax, wA); pf.p.y = lerp(pf.p.y, Math.max(ay - R.leg[s].toeY, -p.y / S), wA); pf.p.z = lerp(pf.p.z, az, wA); pf.yaw = lerp(pf.yaw, sg * .12, wA); pf.pitch = lerp(pf.pitch, pt, wA); pf.air = 1;
       }
       if (fall > 0) { pf.p.x = lerp(pf.p.x, sg * .22, fall); pf.p.z = lerp(pf.p.z, .52 + (s === 'L' ? .12 : 0), fall); pf.p.y = lerp(pf.p.y, 0, fall); pf.yaw = lerp(pf.yaw, sg * .3, fall); pf.pitch = lerp(pf.pitch, -.25, fall); }
+      if (!air && pf.pitch < 0) pf.p.y = Math.max(pf.p.y, Math.sin(-pf.pitch) * .15 - .004); // punta alta: il tallone tocca il parquet, non ci entra
       // il bacino scende se la gamba non arriva
       if (!air && !f.sw) { const l = R.leg[s]; tmp.copy(l.U0).applyQuaternion(P.hipR).add(P.hip); if (g > .02) { // gamba dietro al limite: e' il tallone che si stacca, non il bacino che scende
           const qs = clamp(((this.ph + (s === 'R' ? .5 : 0)) % 1) / duty, 0, 1), lim = .982 - (this.bw > .5 ? .02 : lerp(.030, .003, this.gait)) * ss(qs, .66, 1.04); // prima dello stacco il ginocchio comincia gia' a piegarsi
@@ -91,9 +92,9 @@ export class Animator {
     if (an === 'sad') T.hp = .45; if (an === 'cele') T.hp = -.25; spr(k, 'hy', clamp(T.hy, -1.1, 1.1), 13, dt); spr(k, 'hp', T.hp, 13, dt); P.hy = k.hy; P.hp = k.hp; P.hr = -k.roll * .4;
     R.torso();
     // ---------------------------------------------------------- mani
-    this.hands(dt, p, ball, ctx, { a, an, at, M, u, H0, v, run, st, ph, air, fall, vf }, W2M); R.dt = this.rs ? 0 : dt; const uL = R.P.uarmL.y, uR = R.P.uarmR.y; R.limbs(); this.h.L.cr = R.P.uarmL.y - uL; this.h.R.cr = R.P.uarmR.y - uR; /* quanto sale la spalla quando il braccio e' in alto */
+    this.hands(dt, p, ball, ctx, { a, an, at, M, u, H0, v, run, st, ph, air, fall, vf }, W2M); R.dt = this.rs ? -1 : dt; const uL = R.P.uarmL.y, uR = R.P.uarmR.y; R.limbs(); this.h.L.cr = R.P.uarmL.y - uL; this.h.R.cr = R.P.uarmR.y - uR; /* quanto sale la spalla quando il braccio e' in alto */
     if (this.ch.eyes) { this.bl = (this.bl ?? 2) - dt; const b = this.bl < .1 ? 1 : 0; if (this.bl < 0) this.bl = 2 + (Math.sin(this.t * 97) * .5 + .5) * 3; }
-    this.ch.root.position.set(p.x, p.y, p.z); this.ch.root.rotation.y = p.yaw; this.init = true; this.warp = p.warp || 0;
+    this.ch.root.position.set(p.x, p.y, p.z); this.ch.root.rotation.y = p.yaw; this.init = true; this.warp = p.warp || 0; { const c = R.P.chest; this.cx = p.x + S * (cy * c.x + sy * c.z); this.cz = p.z + S * (cy * c.z - sy * c.x); }
   }
 
   /** Spinta ricevuta (verso e velocita' nel mondo): il busto cede e torna su. */
@@ -117,14 +118,14 @@ export class Animator {
       let sw = moving ? q >= duty : f.sw, s = 0, Tr = 0;
       if (!moving && !f.sw) { home(n, p.yaw, p.x, p.z, this.k.width, o); if (!other.sw && (hyp(f.x - o[0], f.z - o[1]) / S > .11 || Math.abs(wrap(p.yaw + out - f.yaw)) > .42)) { sw = true; f.idle = true; f.s = 0; } }
       if (sw && moving && !f.sw && q - duty > .3 * (1 - duty)) sw = false; // troppo tardi per staccarsi in questo passo: resta appoggiato fino al prossimo
-      if (sw && !f.sw) { f.sw = true; f.idle = !moving; f.fyaw = f.yaw; f.s = 0; f.ps = 0; f.tx = undefined; f.hx = f.x; f.hz = f.z; f.gx = undefined; } else if (sw && f.idle === moving) { f.idle = !moving; if (f.idle) f.s = Math.min(f.ps, .8); f.fyaw = f.yaw; }
-      if (sw) { // piede in volo: a ogni istante ricalcola la curva che lo porta, da dov'e' e con la velocita' che ha, al prossimo appoggio
+      if (sw && !f.sw) { f.sw = true; f.idle = !moving; f.lt = p.yaw + out; f.er = wrap(f.lt - f.yaw); f.rm = 1; f.s = 0; f.ps = 0; f.tx = undefined; f.hx = f.x; f.hz = f.z; f.gx = undefined; } else if (sw && f.idle === moving) { f.idle = !moving; if (f.idle) f.s = Math.min(f.ps, .8); }
+      const x0 = f.x, z0 = f.z; if (sw) { // piede in volo: a ogni istante ricalcola la curva che lo porta, da dov'e' e con la velocita' che ha, al prossimo appoggio
         const Ts = f.idle ? .24 : (1 - duty) * per; if (f.idle) { f.s += dt / Ts; s = f.s; } else s = Math.max((q - duty) / (1 - duty), Math.min(1, f.ps + dt / Ts * .5)); s = clamp(s, 0, 1); f.ps = s; Tr = Math.max((1 - s) * Ts, dt);
         const A = f.idle ? 0 : Math.min(v * duty * per * .5, .60); home(n, p.yaw + clamp((p.yv || 0) * Tr, -.5, .5), 0, 0, this.k.width, o); const gx = p.x + this.vx * Tr + o[0] + ux * A, gz = p.z + this.vz * Tr + o[1] + uz * A; if (f.tx === undefined) { f.tx = gx; f.tz = gz; } const e = 1 - Math.exp(-dt * lerp(26, 5, s)); f.tx = lerp(f.tx, gx, e); f.tz = lerp(f.tz, gz, e);
         const T = Math.min(1, dt / Tr), T2 = T * T, T3 = T2 * T; for (const c of ['x', 'z']) { const vn = 'v' + c, v0 = f[vn] || 0, D = f['t' + c] - f['h' + c]; f['h' + c] += v0 * Tr * (T3 - 2 * T2 + T) + D * (3 * T2 - 2 * T3); f[vn] = v0 * (3 * T2 - 4 * T + 1) + D / Tr * (6 * T - 6 * T2); const m = hyp(f.vx, f.vz), mx = v * 2.6 + 3.2; if (m > mx) { f.vx *= mx / m; f.vz *= mx / m; } }
         const w = Math.pow(s, .68), bl = 16 * w * w * (1 - w) * (1 - w), lift = f.idle ? .045 : lerp(.05, .40, ss(v, 1.0, 7)) * (low ? .5 : 1) * (vf < -.5 ? .6 : 1); let ny = lift * bl * (1 - .15 * s) * S, np = f.idle ? .12 * bl : lerp(.25 + .85 * run, vf > 1 && !low ? -.28 : .05, ss(s, .25, .92));
         if (gw > 0 && !f.idle) { f.fl = true; this.fly(f, g, p, sg, ux, uz, gw, LL, ny, np, dt); } else { f.dm = 0; if (f.fl) { f.fl = false; f.hx = f.x + (f.wx || 0) * dt; f.hz = f.z + (f.wz || 0) * dt; f.vx = f.wx || 0; f.vz = f.wz || 0; } f.x = f.hx; f.z = f.hz; spr(f, 'y', ny, 62, dt); spr(f, 'pitch', np, f.idle ? 30 : 34, dt); }
-        f.yaw = f.fyaw + wrap(p.yaw + out - f.fyaw) * ss(s, 0, .85); if (f.idle && s >= 1) sw = false;
+        { /* il piede in volo si gira insieme al corpo, senza mai perdere il verso */ const ty = p.yaw + out, dy = wrap(ty - f.lt), rm = 1 - ss(s, 0, .85), q = clamp(f.er + dy, -4, 4), e = clamp(q * (f.rm > .001 ? 1 - Math.min(1, rm / f.rm) : 1), -14 * dt - Math.abs(dy), 14 * dt + Math.abs(dy)); f.yaw += e; f.er = q - e; f.rm = rm; f.lt = ty; } if (dt > 0 && !this.rs) { const dx = f.x - x0, dz = f.z - z0, l = hyp(dx, dz), m = (v * 2.7 + 3.6) * dt; if (l > m) { f.x = x0 + dx * m / l; f.z = z0 + dz * m / l; if (f.fl) { f.gx = f.x - f.X; f.gz = f.z - f.Z; } else { f.hx = f.x; f.hz = f.z; } } } if (f.idle && s >= 1) sw = false;
       }
       if (!sw) {
         if (f.sw) { if (f.fl) { f.vx = lerp(f.vx, f.wx || 0, gw); f.vz = lerp(f.vz, f.wz || 0, gw); } f.sw = f.idle = f.fl = false; f.s = 0; } const e = Math.exp(-34 * dt), g1 = moving ? gw : 0; f.x += (f.vx || 0) * dt * .7; f.z += (f.vz || 0) * dt * .7; f.vx = (f.vx || 0) * e; f.vz = (f.vz || 0) * e; const qs = moving ? q / duty : 0;
@@ -201,6 +202,8 @@ export class Animator {
       if (fall > 0) { t.lerp(tmp2.set(sg * .28, -L * .9, -L * .42), fall); curl = .05; }
       // --- uscita
       if (!abs) t.applyAxisAngle(V.up ||= new THREE.Vector3(0, 1, 0), P.sy * .55 + this.k.hyaw * .5); t.add(sh);
+      /* la mano si ferma sul corpo di chi ha vicino, non ci entra */
+      if (ctx.near && !abs && !(c && has)) for (const o of ctx.near) { W2M(o.x, o.y, o.z, V3); const top = V3.y + o.h / S * .93; if (t.y > top + .12 || t.y < V3.y + .45) continue; const r = .205 / S, dx = t.x - sh.x, dz = t.z - sh.z, fx = sh.x - V3.x, fz = sh.z - V3.z, A = dx * dx + dz * dz, Bq = fx * dx + fz * dz, C2 = fx * fx + fz * fz - r * r; if (A < 1e-4 || C2 <= 0 || Bq >= 0) continue; const D = Bq * Bq - A * C2; if (D <= 0) continue; const u = (-Bq - Math.sqrt(D)) / A; if (u >= 1) continue; const k = ss(1 - Math.sqrt(Math.max(0, r * r - D / A)) / r, 0, .3) * (1 - ss(t.y, top, top + .12)); t.x = lerp(t.x, sh.x + dx * u, k); t.z = lerp(t.z, sh.z + dz * u, k); }
       const o = P.hand[s], held = has || (fin && !a.done), on = !!c && held; if (this.rs) { h.p.copy(t); h.v.set(0, 0, 0); h.w = h.w_ = 0; h.out.copy(t); h.ov.set(0, 0, 0); }
       // quando la mano lascia la palla riparte da dov'era, con la stessa velocita'
       if ((h.on && !on) || (h.gp && !gp)) { h.p.copy(h.out); h.v.copy(h.ov).clampLength(0, h.gp ? 1.5 : 7); h.w = h.w_ = 0; h.gr = h.gr_ = 0; } h.on = on; h.gp = !!gp;
@@ -210,6 +213,10 @@ export class Animator {
       if (gp) { h.gr ??= 0; spr(h, 'gr', 1, 38, dt); o.p.lerp(gp.p, h.gr); ow = 1; spr3(h.n, h.nv, gp.n, 60, dt); spr3(h.f, h.fv, gp.f, 60, dt); }
       if (s === 'R' && post && this.snap > 0) { ow = this.snap * .9; spr3(h.n, h.nv, V3.set(0, -.85, -.5), 36, dt); spr3(h.f, h.fv, V3.set(0, -.45, .9), 36, dt); }
       spr(h, 'ow', ow, 38, dt); h.ow = clamp(h.ow, 0, 1); o.pole.copy(h.pole); o.curl = h.curl; o.roll = h.roll; o.o = h.ow; o.n.copy(h.n); o.f.copy(h.f);
+      if (dt > 0 && !this.rs) { // il braccio e' veloce ma umano: niente mano che si teletrasporta o che scavalca la spalla in un fotogramma
+        const hold = on || gp, da = V3.copy(h.out).sub(sh), db = V4.copy(o.p).sub(sh), la = da.length(), lb = db.length(); if (la > .05 && lb > .05) { da.divideScalar(la); db.divideScalar(lb); const g = da.angleTo(db), m = (hold ? 32 : 24) * dt; if (g > m && g < 3.1) { db.lerpVectors(da.clone().multiplyScalar(Math.sin(g - m)), db.clone().multiplyScalar(Math.sin(m)), .5).normalize(); o.p.copy(sh).addScaledVector(db, lb); } }
+        V3.copy(o.p).sub(h.out); const l = V3.length(), m = (hold ? 24 : 15) * dt; if (l > m) o.p.copy(h.out).addScaledVector(V3, m / l);
+      }
       if (dt > 0) { h.ov.copy(o.p).sub(h.out).divideScalar(dt); h.out.copy(o.p); }
     }
     if (!post) this.snap = 0;
