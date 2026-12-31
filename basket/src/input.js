@@ -7,10 +7,16 @@ export class Input {
     const typing = (e) => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
     addEventListener('keydown', (e) => { const k = KEYS[e.code]; if (!k || typing(e)) return; if (this.on || k === 'pausa') { if (k !== 'pausa' || this.on) e.preventDefault(); if (!e.repeat) { this.press(k); this.setKind('tasti'); } } });
     addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); }); addEventListener('blur', () => this.release()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
-    addEventListener('mousedown', (e) => { if (!this.on || this.kind === 'touch' || e.target.tagName !== 'CANVAS') return; this.press(e.button === 0 ? 'tiro' : e.button === 2 ? 'passa' : 'front'); }); addEventListener('mouseup', (e) => this.held.delete(e.button === 0 ? 'tiro' : e.button === 2 ? 'passa' : 'front')); addEventListener('contextmenu', (e) => { if (this.on) e.preventDefault(); });
+    addEventListener('mousedown', (e) => { if (!this.on || this.kind === 'touch' || e.target.tagName !== 'CANVAS') return; this.setKind('tasti'); this.onGrab?.(); if (e.button === 0) this.press('tiro'); else if (e.button === 2) { if (this.mine?.() ?? true) this.rb = { x: 0, y: 0, n: 0, last: '', at: 0, t: performance.now() }; else this.fire('front'); /* senza palla: si prova a rubare */ } });
+    addEventListener('mousemove', (e) => { if (this.rb) this.swipe(e.movementX, e.movementY); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.held.delete('tiro'); else if (e.button === 2 && this.rb) { if (!this.rb.n) this.fire('legs'); this.rb = null; } }); addEventListener('contextmenu', (e) => { if (this.on || e.target.tagName === 'CANVAS') e.preventDefault(); });
+  }
+  /** Una mossa: si preme e si lascia subito. */
+  fire(k) { this.press(k); setTimeout(() => this.held.delete(k), 60); }
+  /** Palleggi col mouse: tasto destro premuto e uno spostamento verso la mossa, anche piu' volte di fila. */
+  swipe(dx, dy) { if (Math.hypot(dx, dy) > 240) return; /* col mouse catturato il browser a volte inventa un salto: nessuna mano va cosi' */ const g = this.rb, t = performance.now(); if (t - g.t > 160) g.x = g.y = 0; g.t = t; g.x += dx; g.y += dy; if (Math.hypot(g.x, g.y) < 26) return; const k = Math.abs(g.x) > Math.abs(g.y) ? (g.x < 0 ? 'padL' : 'padR') : g.y < 0 ? 'spin' : 'back'; g.x = g.y = 0; if (k !== g.last || t - g.at > 420) { g.last = k; g.at = t; g.n++; this.fire(k); } else g.at = Math.max(g.at, t - 200);
   }
   /** Lascia andare tutto: tasti, levetta e pulsanti a schermo. */
-  release() { this.held.clear(); this.th.clear(); this.pb.length = 0; this.rs = false; this.drop?.(); }
+  release() { this.rb = null; this.held.clear(); this.th.clear(); this.pb.length = 0; this.rs = false; this.drop?.(); }
   setKind(k) { if (this.kind !== k) { this.kind = k; this.onKind?.(k); } }
   press(k) { this.held.add(k); this.hit.add(k); }
   /** Levetta e pulsanti a schermo. */

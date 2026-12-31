@@ -28,9 +28,10 @@ function seats(d, step, cb) { // posti di una fila, scale escluse
 }
 
 export class Arena {
-  constructor(scene, renderer, q) {
+  constructor(scene, renderer, q, street = false) {
     this.scene = scene; this.r = renderer; this.q = q; this.t = 0; this.exc = .06; this.excT = .06; this.root = new THREE.Group(); scene.add(this.root); this.tick = 0; this.shake = [0, 0];
     this.maxA = Math.min(q.aniso || 8, renderer.capabilities.getMaxAnisotropy()); this.home = null;
+    if (street) return; // il campetto usa solo le parti comuni: retina, molle del ferro, luci
     this.bowl(); this.lights(); this.floor(); this.hoops(); this.cube(); this.pyroInit();
   }
   add(m, o = {}) { if (o.p) m.position.set(...o.p); if (o.cast) m.castShadow = true; if (o.recv) m.receiveShadow = true; this.root.add(m); return m; }
@@ -103,6 +104,9 @@ export class Arena {
     const g = new THREE.CylinderGeometry(.35, 3.0, 17, 20, 1, true); g.translate(0, -8.5, 0); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: .05 } }, vertexShader: 'varying float vY; varying vec3 vN,vV; void main(){ vY = -position.y/17.; vec4 p = instanceMatrix*vec4(position,1.); vec4 mv = modelViewMatrix*p; vN = normalize(normalMatrix*mat3(instanceMatrix)*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }', fragmentShader: 'uniform float uK; varying float vY; varying vec3 vN,vV; void main(){ float e = pow(abs(dot(normalize(vN),normalize(vV))),2.5); gl_FragColor = vec4(vec3(1.,.86,.66)*uK*e*pow(1.-vY,1.6)*smoothstep(0.,.04,vY),1.); }' }); this.beam = m;
     if (this.q.beams) { const B = []; for (const x of [-11, 11]) for (const z of [-15, -6, 6, 15]) B.push([x, 22.3, z]); const bm = new THREE.InstancedMesh(g, m, B.length); B.forEach((p, i) => { o.position.set(...p); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(p[0] * -.8, -22, p[2] * -.55).normalize()); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); }); bm.frustumCulled = false; bm.renderOrder = 5; this.root.add(bm); this.mute0.push(bm); }
   }
+
+  /** Accende o spegne tutto il palazzetto (quando si gioca al campetto). */
+  on(v) { this.root.visible = v; for (const l of [this.sun, this.fill, this.hemi]) l.visible = v; if (v) { this.scene.background = new THREE.Color('#050404'); this.scene.environment = this.envT.texture; this.scene.environmentIntensity = .52; } }
 
   // ---------------------------------------------------------------- parquet
   floor() {

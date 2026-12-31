@@ -25,6 +25,14 @@ function around(b, s, ax, az, ev) {
   if (v > .8) ev && ev('fans', v);
 }
 
+/** Campetto: palo e bracci del canestro, rete di recinzione, panchine. */
+export const YARD = { X: 10.3, Z: 17.2, POLE: 14.95, PR: .085 };
+function yard(b, s, ax, az, ev) {
+  let v = 0; if (az > 13.2 && ax < 1.2) { const px = b.x, pz = az - YARD.POLE, l = hyp(px, pz), m = YARD.PR + R; if (l < m && l > 1e-5 && b.y < 3.9) { b.x += px / l * (m - l); b.z += pz / l * (m - l) * s; v = hitN(b, px / l, 0, pz / l * s, .55, .9); } if (b.y > 2.6 && b.y < 4.2) v = Math.max(v, beam(b, s, YARD.POLE, 3.1, 13.2, 3.1, .05), beam(b, s, YARD.POLE, 3.75, 13.2, 3.75, .05)); if (v > .8) ev && ev('steel', v); }
+  const fx = ax + R - YARD.X, fz = az + R - YARD.Z; if (fx > 0) { const n = -Math.sign(b.x); b.x += n * Math.min(fx, .05); v = hitN(b, n, 0, 0, .34, .72); if (v > .8) ev && ev('fence', v); } if (fz > 0) { b.z -= s * Math.min(fz, .05); v = hitN(b, 0, 0, -s, .34, .72); if (v > .8) ev && ev('fence', v); }
+  for (const k of [-1, 1]) if (ax > 9 && Math.abs(b.z - 6.4 * k) < 1.4 && b.y < .9) { v = box(b, Math.sign(b.x) * 9.72, .24, 6.4 * k, .22, .24, .95, .45, .85); if (v > .8) ev && ev('steel', v * .6); }
+}
+
 /** Avanza la palla di dt secondi. b: {x,y,z,vx,vy,vz}. ev(tipo, forza) segnala i contatti. Ritorna true se e' canestro. */
 export function stepBall(b, dt, ev) {
   b.vy -= G * dt; const py = b.y;
@@ -35,7 +43,7 @@ export function stepBall(b, dt, ev) {
     if (b.vy === 0) { const f = Math.exp(-.7 * dt); b.vx *= f; b.vz *= f; }
   }
   const s = b.z > 0 ? 1 : -1, hz = s * C.HOOP, ax = Math.abs(b.x), az = b.z * s;
-  if (ax > 8.4 || az > 13.7) around(b, s, ax, az, ev);
+  if (b.street) { if (ax > 8.8 || az > 13.2) yard(b, s, ax, az, ev); } else if (ax > 8.4 || az > 13.7) around(b, s, ax, az, ev);
   if (b.y > 2.2 && az > C.HOOP - 1.2) {
     // tabellone: lastra vera, bordi compresi
     const bz = az;
@@ -81,7 +89,7 @@ export function planShot(from, dir, make, rnd, o = {}) {
     let tx = ux * long - uz * lat, tz = hz + uz * long + ux * lat, ty = C.RIM_Y + .02;
     if (o.bank) { const m = 2 * (C.BOARD - R) * dir - hz; tz = m + (make ? gauss() * .05 : (rnd() - .4) * .5); tx = (make ? gauss() * .04 : gauss() * .4); ty = C.RIM_Y + .30 + gauss() * .06; }
     const v = launch(from[0], from[1], from[2], tx, ty, tz, th);
-    const b = { x: from[0], y: from[1], z: from[2], vx: v[0], vy: v[1], vz: v[2] }; let ok = 0, touch = 0;
+    const b = { x: from[0], y: from[1], z: from[2], vx: v[0], vy: v[1], vz: v[2], street: o.street }; let ok = 0, touch = 0;
     for (let k = 0; k < 60 * SUB * 3.2; k++) { if (stepBall(b, DT / SUB, t => { if (t === 'rim' || t === 'board') touch = 1; }) === dir) { ok = 1; break; } if (b.y < 2.45 && b.vy < 0 && k > 30) break; }
     last = v; if (!!ok === !!make && (make || touch || o.air || i > 45)) return { v, made: !!ok };
   }

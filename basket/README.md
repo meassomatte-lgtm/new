@@ -1,6 +1,6 @@
-# Palasport, 3 contro 3
+# Palasport
 
-Gioco di basket 3D nel browser, a tutto campo contro i bot. Nessuna compilazione: si apre `basket/index.html` da un server web qualsiasi.
+Gioco di basket 3D nel browser contro i bot: 3 contro 3 a tutto campo nel palazzetto, oppure 1 contro 1 al campetto di strada. Nessuna compilazione: si apre `basket/index.html` da un server web qualsiasi.
 
 ```
 npx serve .        # poi /basket/
@@ -14,6 +14,16 @@ npx serve .        # poi /basket/
 - `src/teams.js`: le dieci squadre, con colori e nomi dei giocatori.
 - `tools/`: script che generano corpi e pubblico. Servono solo per rifare i file in `assets/`.
 
+- `src/campetto.js`: il campetto di strada. Si carica solo quando serve; `App.venue()` in `main.js` passa da un campo all'altro. `tools/build_campetto.py` rifà asfalto, cielo e texture. `src/palla.js`: la palla.
+
+## Campetto, regole
+
+Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi segna tiene palla. Dopo un rimbalzo in difesa o una palla rubata si esce dall'arco prima di tirare. Nel codice è la modalità `uno`.
+
+## Comandi da computer
+
+`WASD` muovi, `Maiusc` scatta, clic sinistro tira o salta, clic destro palleggia (tenendolo premuto, la direzione del mouse sceglie la mossa) o ruba, `E` passa, `Esc` pausa. Durante la partita il mouse viene catturato. Senza mouse restano i tasti elencati nella schermata Comandi.
+
 ## Audio
 
 - `assets/audio/fx.mp3` e `crowd.mp3` contengono tutti gli effetti in fila; `src/sounds.js` dice dove comincia e quanto dura ognuno, contando dal segnale di allineamento in testa al file.
@@ -26,5 +36,5 @@ npx serve .        # poi /basket/
 - Caratteri Saira Condensed e Barlow, licenza SIL Open Font License 1.1.
 - Loghi delle squadre forniti dall'autore del progetto. Giocatori, scarpe e palazzetto sono di fantasia.
 - Camminata e corsa: cicli di passo ricavati da registrazioni di persone vere, in `src/gait.js`. Fonti: [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) (creato con fondi NSF EIA-0196217) e The 100STYLE Dataset di Ian Mason, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), entrambi modificati (specchiati, mediati e riassunti in serie di Fourier).
-- Musiche: strumentali originali generati con ElevenLabs Music.
+- Musiche: strumentali originali generati con ElevenLabs Music. Con ElevenLabs sono fatti anche i suoni del campetto (strada, retina di catena, asfalto) e le immagini di palazzi, murale e alberi.
 - Suoni di campo e pubblico: registrazioni vere da [Freesound](https://freesound.org/), tutte CC0, ritagliate e mescolate. Autori: guitarguy1985 ([54047](https://freesound.org/s/54047/)), shakaharu ([88499](https://freesound.org/s/88499/)), phmiller42 ([124996](https://freesound.org/s/124996/)), conradts ([190555](https://freesound.org/s/190555/), [190556](https://freesound.org/s/190556/), [190557](https://freesound.org/s/190557/)), SpliceSound ([218318](https://freesound.org/s/218318/)), Caboosey1186 ([218537](https://freesound.org/s/218537/)), reedhos ([244348](https://freesound.org/s/244348/)), OBXJohn ([262506](https://freesound.org/s/262506/)), noah0189 ([264499](https://freesound.org/s/264499/)), PerMagnusLindborg ([324247](https://freesound.org/s/324247/)), Adam_N ([324890](https://freesound.org/s/324890/)), jayfrosting ([333392](https://freesound.org/s/333392/)), _vk ([369419](https://freesound.org/s/369419/)), 13FPanska_Marval_Lukas ([379324](https://freesound.org/s/379324/)), TylerAM ([389658](https://freesound.org/s/389658/)), FoolBoyMedia ([397434](https://freesound.org/s/397434/), [397435](https://freesound.org/s/397435/)), jimmyfisher ([402662](https://freesound.org/s/402662/)), 1479009 ([411552](https://freesound.org/s/411552/)), phillyfan972 ([412161](https://freesound.org/s/412161/), [412162](https://freesound.org/s/412162/)), Douglas711 ([424297](https://freesound.org/s/424297/)), johnnyguitar01 ([424793](https://freesound.org/s/424793/)), TimDun ([442575](https://freesound.org/s/442575/)), toddcircle ([451641](https://freesound.org/s/451641/)), Kinoton ([461254](https://freesound.org/s/461254/), [506454](https://freesound.org/s/506454/)), Naïma ([510029](https://freesound.org/s/510029/)), Hann90 ([518048](https://freesound.org/s/518048/)), Rosa-Orenes256 ([538422](https://freesound.org/s/538422/)).

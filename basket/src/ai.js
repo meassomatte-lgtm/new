@@ -13,7 +13,7 @@ function lane(S, x0, z0, x1, z1, opp, from = .1) { let m = 9; const dx = x1 - x0
 export function think(S, p, dt) {
   const c = cmd0(), b = S.ball, A = p.ai, h = b.holder; A.t -= dt;
   if (S.phase === 'ft') return ftThink(S, p, c);
-  if (S.phase === 'over' || S.phase === 'tip' || S.phase === 'dead' || S.phase === 'break') return c;
+  if (S.phase === 'over' || S.phase === 'tip' || S.phase === 'check' || S.phase === 'dead' || S.phase === 'break') return c;
   if (S.inb && S.inb.p === p && (S.phase === 'made' || S.phase === 'inbound')) {
     if (S.phase === 'made') { if (S.inb.t > .5) go(c, p, clamp(b.x, -3, 3), b.z, { spr: true, stop: .3 }); } else if (S.inb.made) go(c, p, S.inb.x, S.inb.z, { slow: .7, stop: .12, spr: true }); return c;
   }
@@ -22,7 +22,7 @@ export function think(S, p, dt) {
   if (S.phase === 'live' && (b.st === 'loose' || (b.st === 'shot' && b.shot && (b.shot.t > .30)))) return loose(S, p, c);
   const off = S.poss === p.team;
   if (h === p) return handler(S, p, c, dt);
-  if (off) return offBall(S, p, c, dt);
+  if (off) { if (S.uno) { c.look = Math.atan2(b.x - p.x, b.z - p.z); return c; } return offBall(S, p, c, dt); }
   return defend(S, p, c, dt);
 }
 
@@ -36,9 +36,9 @@ function loose(S, p, c) {
   if (b.st === 'shot') { // stima dove cade un eventuale rimbalzo
     const s = b.shot, hz = S.dir(s.team) * C.HOOP; if (!s.hit) { const sx = s.x, r = Math.min(2.6, 1.1 + s.d * .16); const ang = Math.atan2(-sx, hz - s.z); tx = Math.sin(ang) * r * .8; tz = hz - S.dir(s.team) * .2 + Math.cos(ang) * r * .55 * 0 - S.dir(s.team) * r * .55; } else { const T = fall(b, 2.4); tx = b.x + b.vx * T; tz = b.z + b.vz * T; }
     // taglia fuori
-    if (!s.hit) { const mine = S.opps(p).map(q => [hyp(q.x - p.x, q.z - p.z), q]).sort((x, y) => x[0] - y[0])[0][1]; if (p.team !== s.team && hyp(mine.x - tx, mine.z - tz) < 4.5) { tx = lerp(mine.x, tx, .55); tz = lerp(mine.z, tz, .55); } else if (p.team === s.team && (p.r.reb < .5 || S.dHoop(p) > 7)) { return retreat(S, p, c); } }
+    if (!s.hit) { const mine = S.opps(p).map(q => [hyp(q.x - p.x, q.z - p.z), q]).sort((x, y) => x[0] - y[0])[0][1]; if (p.team !== s.team && hyp(mine.x - tx, mine.z - tz) < 4.5) { tx = lerp(mine.x, tx, .55); tz = lerp(mine.z, tz, .55); } else if (p.team === s.team && !S.uno && (p.r.reb < .5 || S.dHoop(p) > 7)) { return retreat(S, p, c); } }
   } else if (inAir) { const T = fall(b, 2.2); tx = b.x + b.vx * T; tz = b.z + b.vz * T; } else { tx = b.x + b.vx * .25; tz = b.z + b.vz * .25; }
-  tx = clamp(tx, -C.HW, C.HW); tz = clamp(tz, -C.HL, C.HL);
+  tx = clamp(tx, -C.HW, C.HW); tz = clamp(tz, S.z0 + .1, C.HL);
   const me = hyp(tx - p.x, tz - p.z), better = S.players.filter(q => q.team === p.team && q !== p && hyp(tx - q.x, tz - q.z) < me - .3).length;
   if (better >= (inAir ? 2 : 1) && !(S.user && S.user.team === p.team && better === 1 && hyp(tx - S.user.x, tz - S.user.z) < me)) { return S.poss === p.team ? offBall(S, p, c, 0) : retreat(S, p, c); }
   go(c, p, tx, tz, { full: true, spr: true, stop: .12, sprD: 1.2 }); if (inAir && b.vy < 0 && !p.y && me < .75) { const T = fall(b, S.reach(p) + .42); if (T < .36 && T >= 0 && b.y > S.reach(p) - .1) c.shoot = true; } return c;
@@ -56,9 +56,12 @@ function handler(S, p, c, dt) {
   }
   A.dish = 0; if (a && a.n === 'fake') { if (a.t > .40) A.afterFake = .5; return c; } if (a && (a.kind === 'pass' || a.n === 'stag')) return c;
   const U = S.user, um = U && U.team === p.team && U !== p ? U : null;
+  if (S.uno && !S.clr) { // palla recuperata: si esce dall'arco per la via piu' corta, girando al largo del difensore
+    const an = clamp(Math.atan2(p.x - hp.x, hp.z - p.z), -.95, .95); go(c, p, Math.sin(an) * 8.2, hp.z - Math.cos(an) * 8.2, { full: true, spr: g.d < 2.2 || d < 5, stop: .1 }); avoid(S, p, c, g); if (g.d < 1.2 && !(a && a.kind === 'move') && S.rnd() < .02) c.move = pick(S, p); return c;
+  }
   // compagno umano che chiama palla
   if (um && um.cmd && um.cmd.call && A.hold > .25) { const l = lane(S, p.x, p.z, um.x, um.z, S.opps(p)); if (l > .55) { c.pass = um.id; return c; } }
-  if (p.used) { if (A.t <= 0 || late) { A.t = .12; const m = open(S, p)[0], sh = S.shotPct(p) * (isThree(p.x, p.z, dir) ? 3 : 2); if (sh > .85 || late || A.hold > 3) return shootNow(S, p, c); if (m && m.v > .35) { c.pass = m.q.id; return c; } } return c; }
+  if (p.used) { if (A.t <= 0 || late) { A.t = .12; const m = open(S, p)[0], sh = S.shotPct(p) * (isThree(p.x, p.z, dir) ? 3 : 2); if (sh > .85 || late || A.hold > (S.uno ? 1.4 : 3)) return shootNow(S, p, c); if (m && m.v > .35) { c.pass = m.q.id; return c; } } return c; }
   if (a && a.kind === 'move') { // concatena o vai a canestro
     if (a.t / a.d > .78) { if (a.n === 'step' && d < 8.6) return shootNow(S, p, c); const x = drive(S, p, g, hp); c.mx = x[0]; c.mz = x[1]; c.spr = true; A.drive = 1.1; } return c;
   }
@@ -159,7 +162,7 @@ function pinPlay(S, p, c, dt, h, hp, dir) {
 }
 
 // ------------------------------------------------------------------ difesa
-function assign(S) { // ogni difensore prende l'uomo piu' adatto; si ricalcola a ogni cambio di possesso
+function assign(S) { if (S.uno) { const [a, b] = S.players; a.man = b; b.man = a; S.assignFor = S.poss; S.assignT = S.t; return; } // ogni difensore prende l'uomo piu' adatto; si ricalcola a ogni cambio di possesso
   const off = S.players.filter(q => q.team === S.poss), def = S.players.filter(q => q.team !== S.poss); let best = null, bs = 1e9; for (const o of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) { let v = 0; o.forEach((k, i) => { v += Math.abs(def[i].h - off[k].h) * 14 + hyp(def[i].x - off[k].x, def[i].z - off[k].z) * .10; if (def[i].man === off[k]) v -= 2.2; }); if (v < bs) { bs = v; best = o; } } def.forEach((q, i) => q.man = off[best[i]]); S.assignFor = S.poss; S.assignT = S.t;
 }
 function defend(S, p, c, dt) {
@@ -176,7 +179,7 @@ function defend(S, p, c, dt) {
     const k = S.phase === 'live' ? .35 : .55; tx = lerp(mx, hp.x, k); tz = lerp(mz, hp.z, k); if (S.inb && m === S.inb.p) { tx = 0; tz = hp.z - dir * 7; } if (tz * dir < 1.2) tz = dir * 1.2; go(c, p, tx, tz, { spr: true, sprD: 2.5, slow: 1.4 }); return c;
   }
   if (on) {
-    let gap = dH > 10 ? 2.8 : dH > 8.6 ? 1.55 : 1.18; if (m.r.thr < .4 && dH > 6.5) gap += .5; if (m.used) gap = .8; const k = clamp(gap / dH, 0, .85); tx = lerp(mx, hp.x, k); tz = lerp(mz, hp.z, k); const d = hyp(p.x - m.x, p.z - m.z), beaten = S.dHoop(p, team) > S.dHoop(m) + .1; const e = go(c, p, tx, tz, { slow: .5, stop: .08 }); c.stance = !beaten && e < 2.2; if (!c.stance || beaten) { c.spr = e > .8; }
+    let gap = dH > 10 ? 2.8 : dH > 8.6 ? 1.55 : 1.18; if (m.r.thr < .4 && dH > 6.5) gap += .5; if (m.used) gap = .8; let ax = mx, az = mz; if (S.uno) { /* da solo non ha aiuti: legge la corsa e scivola prima sulla linea del canestro */ const q = .10 + .20 * D.att, vh = ((hp.x - m.x) * m.vx + (hp.z - m.z) * m.vz) / (dH || 1); ax += m.vx * q; az += m.vz * q; gap += clamp(vh - 1.5, 0, 4) * (.05 + .10 * D.att); if (m.act && m.act.kind === 'fin') gap = .9; } const k = clamp(gap / dH, 0, .85); tx = lerp(ax, hp.x, k); tz = lerp(az, hp.z, k); const d = hyp(p.x - m.x, p.z - m.z), beaten = S.dHoop(p, team) > S.dHoop(m) + .1; const e = go(c, p, tx, tz, { slow: .5, stop: .08 }); c.stance = !beaten && e < 2.2; if (!c.stance || beaten) { c.spr = e > .8; }
     tryStop(S, p, c, m, D); if (!c.shoot && !c.steal && d < 1.35 && m.act === null && S.rnd() < .0045 * D.steal * (.4 + p.r.stl) && !beaten) c.steal = true; if (!c.shoot && m.act && m.act.kind === 'move' && MOVES[m.act.n].risk > .3 && d < 1.3 && S.rnd() < .010 * D.steal) c.steal = true; return c;
   }
   const dB = hyp(mx - b.x, mz - b.z), k = clamp(.16 + dB * .028, .16, .45); tx = lerp(lerp(mx, hp.x, k), b.x, clamp(dB * .018, 0, .16)); tz = lerp(lerp(mz, hp.z, k), b.z, clamp(dB * .018, 0, .16)); const e = go(c, p, tx, tz, { slow: .9, stop: .15 }); c.spr = e > 2.4; c.stance = e < 1.2 && S.dHoop(m) < 9; tryStop(S, p, c, m, D); return c;
@@ -184,6 +187,6 @@ function defend(S, p, c, dt) {
 function tryStop(S, p, c, m, D) { // contesta e stoppa
   const a = m.act, A = p.ai, d = hyp(p.x - m.x, p.z - m.z); if (!a || p.y > 0) { if (!a) A.sawShot = null; return; }
   if (a.n === 'fake' && A.sawShot !== a) { A.sawShot = a; if (d < 2.0 && S.rnd() < D.bite) { A.jumpAt = S.t + .16 + D.react * .35; } }
-  if ((a.kind === 'shot' && a.n !== 'ft') || a.kind === 'fin') { if (A.sawShot !== a) { A.sawShot = a; const near = d < 1.9, w = a.kind === 'fin' ? Math.max(.05, a.rel - .34) : .30; A.jumpAt = near && S.rnd() < (a.kind === 'fin' ? .62 : .42) ? S.t + Math.max(D.react * .6, w - a.t) + S.rnd() * .12 : 0; } if (d > 1.15) { c.mx = (m.x - p.x) / d; c.mz = (m.z - p.z) / d; c.spr = d > 1.8; } else { c.mx = c.mz = 0; } if (d < 2) c.contest = true; }
+  if ((a.kind === 'shot' && a.n !== 'ft') || a.kind === 'fin') { if (A.sawShot !== a) { A.sawShot = a; const near = d < 1.9, w = a.kind === 'fin' ? Math.max(.05, a.rel - .34) : .30; A.jumpAt = near && S.rnd() < (a.kind === 'fin' ? .62 : .42) ? S.t + Math.max(D.react * .6, w - a.t) + S.rnd() * .12 : 0; } if (S.uno && a.kind === 'fin') { const hp = S.hoop(m.team), gx = lerp(m.x, hp.x, .45) - p.x, gz = lerp(m.z, hp.z, .45) - p.z, l = hyp(gx, gz); c.mx = c.mz = 0; if (l > .25) { c.mx = gx / l; c.mz = gz / l; } c.spr = l > .7; } /* accompagna l'entrata */ else if (d > 1.15) { c.mx = (m.x - p.x) / d; c.mz = (m.z - p.z) / d; c.spr = d > 1.8; } else { c.mx = c.mz = 0; } if (d < 2) c.contest = true; }
   if (A.jumpAt && S.t >= A.jumpAt) { A.jumpAt = 0; if (d < 1.9) c.shoot = true; }
 }
