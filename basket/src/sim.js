@@ -17,7 +17,7 @@ export class Sim {
     this.cfg = { mode: 'quarti', qlen: 120, target: 21, diff: 1, seed: (Math.random() * 1e9) | 0, ...cfg };
     this.rs = this.cfg.seed >>> 0 || 1; this.rnd = () => { let s = this.rs; s = Math.imul(s ^ s >>> 15, 1 | s); s ^= s + Math.imul(s ^ s >>> 7, 61 | s); this.rs = s; return ((s ^ s >>> 14) >>> 0) / 4294967296; };
     this.D = DIFF[this.cfg.diff]; this.t = 0; this.ev = [];
-    this.players = this.cfg.players.map((q, i) => ({ h: 1.95, r: {}, ...q, id: i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, st: 1, hand: -1, dr: 0, dribbling: false, used: false, act: null, stance: false, protect: false, hang: 0, cool: 0, touch: 0, combo: 0, lastMove: '', comboT: 0, stats: blankStats(), ai: { t: this.rnd() * .3, seenX: 0, seenZ: 0 }, cmd: { ...NOCMD } }));
+    this.players = this.cfg.players.map((q, i) => ({ h: 1.95, r: {}, ...q, id: i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, st: 1, hand: -1, dr: 0, dribbling: false, used: false, act: null, stance: false, protect: false, hang: 0, cool: 0, rt: -9, rn: 0, touch: 0, combo: 0, lastMove: '', comboT: 0, stats: blankStats(), ai: { t: this.rnd() * .3, seenX: 0, seenZ: 0 }, cmd: { ...NOCMD } }));
     const um = this.players.filter(p => p.user); this.user = um.length === 1 ? um[0] : null; /* con piu' persone in campo nessuno ha aiuti che gli altri non hanno */
     this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, st: 'dead', holder: null, last: 0, lastP: null, shot: null, spin: 0 };
     this.score = [0, 0]; this.fouls = [0, 0]; this.q = 1; this.clock = this.cfg.mode === 'quarti' ? this.cfg.qlen : 0; this.sc = 24; this.side = 1; this.poss = 0; this.arrow = 0; this.byQ = [[], []];
@@ -129,7 +129,7 @@ export class Sim {
     let best = null, bd = 2.2; for (const q of this.opps(p)) { const d = hyp(q.x - p.x, q.z - p.z); if (d < bd && !(q.act && (q.act.n === 'stag' || q.act.n === 'fall'))) { bd = d; best = q; } }
     if (best) {
       const q = best, n = hyp(dx, dz) || 1, wrong = -(q.vx * dx + q.vz * dz) / n; let pr = .27 + .55 * (p.r.hnd - q.r.def) + .30 * (M.pow - .8) + .16 * clamp(wrong / 2.2, -.6, 1);
-      pr += q.act && q.act.n === 'steal' ? .38 : 0; pr += q.stance ? -.10 : .05; pr -= same ? .20 : 0; pr += p.combo === 2 && !same ? .08 : p.combo > 3 ? -.12 : 0; pr *= .6 + .4 * p.st; if (!q.user && p.user) pr -= (this.cfg.diff - 1) * .07; if (bd > 1.6) pr *= .6;
+      pr += q.act && q.act.n === 'steal' ? .10 + .09 * q.rn : 0; pr += q.stance ? -.10 : .05; pr -= same ? .20 : 0; pr += p.combo === 2 && !same ? .08 : p.combo > 3 ? -.12 : 0; pr *= .6 + .4 * p.st; if (!q.user && p.user) pr -= (this.cfg.diff - 1) * .07; if (bd > 1.6) pr *= .6;
       p.act.duel = { q, win: this.rnd() < clamp(pr, .04, .82), pow: M.pow, risk: M.risk };
     }
     return true;
@@ -170,7 +170,7 @@ export class Sim {
     const a = p && p.act; if (!a || a.kind !== 'shot') return null; const w = this.window(p, a);
     return { v: a.done ? a.relT / SHOT.full : a.t / SHOT.full, c: SHOT.rel / SHOT.full, w: w / SHOT.full, done: a.done, timing: a.timing };
   }
-  window(p, a) { const s = a.n === 'ft' ? p.r.ft ?? .7 : a.three ? p.r.thr : p.r.mid; return clamp(.026 + .032 * s - .018 * (a.n === 'ft' ? 0 : this.contest(p)) - .010 * (1 - p.st), .016, .06); }
+  window(p, a) { const s = a.n === 'ft' ? p.r.ft ?? .7 : a.three ? p.r.thr : p.r.mid; return clamp(.026 + .032 * s - .018 * (a.n === 'ft' ? 0 : this.contest(p)) - .010 * (1 - p.st) - (a.n === 'ft' ? 0 : .0055 * clamp(this.dHoop(p) - 7.2, 0, 4)), .016, .06); } /* da lontano la zona verde si stringe */
   contest(p) {
     const h = this.hoop(p.team), d0 = this.dHoop(p) || 1; let c = 0;
     for (const q of this.opps(p)) {
@@ -179,6 +179,8 @@ export class Sim {
     }
     return clamp(c, 0, 1);
   }
+  /** Quanto vale il tempismo perfetto a questa distanza: tutto fino a poco oltre l'arco, meta' a otto metri e mezzo, quasi niente da meta' campo. */
+  far(d) { return 1 / (1 + Math.pow(Math.max(0, d - 7) / 2.1, 2.2)); }
   /** Probabilita' base (tempismo "buono") di segnare da dove si trova p. */
   shotPct(p, c = this.contest(p)) {
     const d = this.dHoop(p), dir = this.dir(p.team), th = isThree(p.x, p.z, dir); let b;
@@ -194,7 +196,7 @@ export class Sim {
     } else {
       const win = this.window(p, a); e = a.relT - SHOT.rel; const ae = Math.abs(e);
       if (a.n === 'ft') pct = .56 + .30 * (p.r.ft ?? .7); else { pct = this.shotPct(p, c); if (a.v0 > 3.2 && !a.stepb) pct *= .88; }
-      if (ae <= win) { tim = 'perfect'; pct += (1 - pct) * (.74 - .55 * c); } else if (ae <= win + .045) { tim = 'good'; pct *= 1.05; } else if (ae <= win + .12) { tim = e < 0 ? 'early' : 'late'; pct *= .66; } else { tim = e < 0 ? 'vearly' : 'vlate'; pct *= .28; }
+      if (ae <= win) { tim = 'perfect'; pct += (1 - pct) * .74 * Math.pow(1 - c, 1.4) * this.far(this.dHoop(p)); } else if (ae <= win + .045) { tim = 'good'; pct *= 1.05; } else if (ae <= win + .12) { tim = e < 0 ? 'early' : 'late'; pct *= .66; } else { tim = e < 0 ? 'vearly' : 'vlate'; pct *= .28; }
     }
     if (bot) pct += (p.team === (this.user ? this.user.team : -1) ? 0 : this.D.shot);
     const make = this.rnd() < clamp(pct, .01, .99); a.timing = tim; a.done = true;
@@ -206,7 +208,7 @@ export class Sim {
     }
     b.vx = v[0]; b.vy = v[1]; b.vz = v[2]; b.shot = { p, team: p.team, three, ft: a.n === 'ft', made, pct, timing: tim, contest: c, type: a.n, style: a.style, t: 0, d: this.dHoop(p), hit: false, tried: new Set(), foul: a.foul || null, x: p.x, z: p.z };
     if (a.n !== 'ft') { /* i tiri si contano quando si sa se c'e' fallo */ }
-    this.emit('shot', { pid: p.id, kind: a.n, three, timing: tim, contest: c, e, ft: a.n === 'ft' });
+    this.emit('shot', { pid: p.id, kind: a.n, three, timing: tim, contest: c, e, ft: a.n === 'ft', d: b.shot.d });
   }
   shootingFoul(q, p) { this.addFoul(q); const a = p.act; const f = { by: q, n: a && a.three ? 3 : 2 }; if (this.ball.shot) this.ball.shot.foul = f; else if (a) a.foul = f; this.emit('foul', { pid: q.id, on: p.id, shooting: true }); }
   addFoul(q) { q.stats.pf++; this.fouls[q.team]++; }
@@ -290,9 +292,9 @@ export class Sim {
         else if (c.fake && (!a || a.kind === 'catch')) { if (this.uno && !this.clr && p.dribbling) { if (p.user) this.emit('noclear', { pid: p.id }); /* fuori dall'arco non si e' ancora usciti: chiudere qui vorrebbe dire restare bloccati */ } else this.startFake(p), a = p.act; }
         else if (sh) { if (this.startShot(p, c)) { a = p.act; p.sq = 0; } }
       }
-    } else if (!has && (live || this.phase === 'made') && !p.y && (!a || a.n === 'contest')) {
+    } else if (!has && (live || this.phase === 'made') && !p.y && (!a || a.n === 'contest' || (a.n === 'steal' && a.done))) {
       let up = c.shoot && !p.shPrev; if (!up && p.user && !p.auto && !this.cfg.diff && !a && this.rb) { const r = this.board(p); up = !!r && r.ok && r.d < .5 && r.ld < .08 && r.ld > -.05; } // a Facile, sul cerchio si salta da soli
-      if (up) this.startJump(p); else if (c.steal && p.cool <= 0 && this.holder && this.holder.team !== p.team) { p.act = a = { n: 'steal', t: 0, d: .46, done: false, side: this.rnd() < .5 ? 1 : -1 }; p.cool = .75; p.st = Math.max(0, p.st - .02); this.emit('reach', { pid: p.id }); }
+      if (up) this.startJump(p); else if (c.steal && p.cool <= 0 && this.t - p.rt > .75 && this.holder && this.holder.team !== p.team) { /* la mano piu' vicina alla palla; chi ci prova di continuo perde via via efficacia ed equilibrio */ p.rn = this.t - p.rt < 2.2 ? Math.min(p.rn + 1, 3) : 0; p.rt = this.t; p.act = a = { n: 'steal', t: 0, d: .34 + .05 * p.rn, done: false, side: (b.x - p.x) * Math.cos(p.yaw) - (b.z - p.z) * Math.sin(p.yaw) >= 0 ? 1 : -1 }; p.st = Math.max(0, p.st - .02); this.emit('reach', { pid: p.id }); }
       else if (c.contest && !a) p.act = { n: 'contest', t: 0, d: .5 };
     }
     p.shPrev = c.shoot; a = p.act; if (a && a.t === 0) a.t = DT;
@@ -316,7 +318,7 @@ export class Sim {
       } else if (a.kind === 'fin') this.finishStep(p, a), ctrl = 0, yawT = a.t < a.rel ? toHoop + (a.style === 'rev' && a.t > a.tj - .06 ? Math.PI : 0) : null, yawR = a.style === 'rev' ? 13 : 9;
       else if (a.kind === 'pass') { ctrl = a.air ? 0 : .45; yawT = Math.abs(wrap(a.yawT - p.yaw)) > 1.2 ? a.yawT : null; yawR = 14; if (!a.done && a.t >= PASS_REL) this.throwPass(p); }
       else if (a.n === 'fake') { ctrl = .06; yawT = toHoop; }
-      else if (a.n === 'steal') { ctrl = .55; if (!a.done && a.t > .13) { a.done = true; this.trySteal(p); } }
+      else if (a.n === 'steal') { ctrl = [1, 1, .85, .65][p.rn]; if (!a.done && a.t > .13) { a.done = true; this.trySteal(p); } }
       else if (a.n === 'stag') { ctrl = .10; const k = (1 - a.t / a.d) * 1.9; const q = 1 - Math.exp(-7 * DT); p.vx += (a.dx * k - p.vx) * q; p.vz += (a.dz * k - p.vz) * q; }
       else if (a.n === 'fall') { ctrl = 0; const f = Math.exp(-6 * DT); p.vx *= f; p.vz *= f; }
       else if (a.reb) { ctrl = 0; this.boardStep(p, a); }
@@ -325,7 +327,7 @@ export class Sim {
       else if (a.n === 'contest') ctrl = .8;
     }
     // --- movimento
-    const rec = !has && !p.y && (!a || a.n === 'contest' || a.n === 'screen') && this.incoming(p), m = Math.min(1, hyp(c.mx, c.mz)), sp0 = hyp(p.vx, p.vz); p.stance = !!c.stance && !has && !a; p.protect = has && !!c.stance; p.prk = clamp((p.prk || 0) + (p.protect ? 1 : -1) * DT / .22, 0, 1); if (sp0 > 3.0) p.fwd = true; else if (sp0 < 2.3) p.fwd = false; let sprint = c.spr && m > .3 && p.st > .03 && !p.stance && !p.protect;
+    const rec = !has && !p.y && (!a || a.n === 'contest' || a.n === 'screen') && this.incoming(p), m = Math.min(1, hyp(c.mx, c.mz)), sp0 = hyp(p.vx, p.vz); p.stance = !!c.stance && !has && (!a || a.n === 'steal'); /* si resta piegati in difesa anche allungando la mano */ p.protect = has && !!c.stance; p.prk = clamp((p.prk || 0) + (p.protect ? 1 : -1) * DT / .22, 0, 1); if (sp0 > 3.0) p.fwd = true; else if (sp0 < 2.3) p.fwd = false; let sprint = c.spr && m > .3 && p.st > .03 && !p.stance && !p.protect;
     let vm = sprint ? lerp(6.1, 7.4, p.r.spd) : lerp(4.1, 4.7, p.r.spd); if (has) vm *= p.protect ? .52 : sprint ? .90 : .92; if (p.stance) vm = lerp(3.7, 4.5, p.r.def); vm *= (.80 + .20 * Math.min(1, p.st * 2.2)) * D; if (rec && sp0 > 2 && Math.abs(wrap(Math.atan2(p.vx, p.vz) - p.yaw)) > 1.3) vm = Math.min(vm, 4.4); /* girati verso la palla non si corre a tutta */
     if (has && p.used) { if (!p.act && !p.pvt && sp0 < .6) p.pvt = [p.x, p.z]; const q = p.pvt, ox = q ? p.x - q[0] : 0, oz = q ? p.z - q[1] : 0, o = hyp(ox, oz); vm = o > .05 && ox * c.mx + oz * c.mz > 0 ? .6 * clamp(1 - o / .38, 0, 1) : .6; sprint = false; } if (this.phase === 'ft' && this.ftq && this.ftq.p === p) ctrl = 0; if (this.phase === 'tip' || this.phase === 'check') ctrl = 0; if (this.phase === 'ft' && b.st !== 'shot' && this.ftq.wait <= 0) ctrl = 0;
     if (p.y > 0) ctrl = 0;
@@ -392,13 +394,12 @@ export class Sim {
   stolen(q, p) { q.stats.stl++; p.stats.to++; const l = hyp(q.x - p.x, q.z - p.z) || 1; const clean = this.rnd() < .5; this.emit('steal', { pid: q.id, on: p.id }); this.loose((q.x - p.x) / l * 2.4 + (this.rnd() - .5) * 2, 1.4, (q.z - p.z) / l * 2.4 + (this.rnd() - .5) * 2, q); if (clean) { q.act = null; this.give(q); this.setPoss(q.team, 24); } }
   trySteal(q) {
     const p = this.holder; if (!p || p.team === q.team || p.y > 0) return; const d = hyp(p.x - q.x, p.z - q.z), w = [this.ball.x, this.ball.y, this.ball.z], db = hyp(w[0] - q.x, w[2] - q.z); if (d > 1.65) return;
-    const M = p.act && p.act.kind === 'move' ? MOVES[p.act.n] : null; let pr = .10 + .22 * q.r.stl - .14 * p.r.hnd + (db < .95 ? .12 : -.05) + (M ? M.risk * .24 - .05 : 0) + (p.protect ? -.11 : 0) + (p.dribbling && this.ball.y < .55 ? .05 : 0) + (p.act && p.act.n === 'fake' ? .05 : 0) + (1 - p.st) * .06; if (!q.user && p.user) pr *= this.D.steal; if (q.user && this.uno) pr += [.09, .06, .03, 0][this.cfg.diff];
+    const M = p.act && p.act.kind === 'move' ? MOVES[p.act.n] : null; let pr = (q.user ? p.user ? -.04 : .05 : .08) + .22 * q.r.stl - .14 * p.r.hnd + (db < .95 ? .12 : -.05) + (M ? M.risk * .24 - .05 : 0) + (p.protect ? -.11 : 0) + (p.dribbling && this.ball.y < .55 ? .05 : 0) + (p.act && p.act.n === 'fake' ? .05 : 0) + (1 - p.st) * .06; if (!q.user && p.user) pr *= this.D.steal; if (q.user && this.uno) pr += [.09, .06, .03, 0][this.cfg.diff]; pr /= 1 + .6 * q.rn;
     if (this.rnd() < clamp(pr, .01, .45)) return this.stolen(q, p);
-    const behind = Math.cos(p.yaw - Math.atan2(q.x - p.x, q.z - p.z)) < -.3; if (d < 1.25 && this.rnd() < .10 + (behind ? .12 : 0)) { this.addFoul(q); this.emit('foul', { pid: q.id, on: p.id }); const bonus = !this.uno && this.fouls[q.team] >= 5; this.dead(p.team, p.x >= 0 ? 9 : -9, p.z, 'Fallo di ' + q.name, bonus ? { ft: p, n: 2, sub: 'Bonus: due tiri liberi' } : { sub: this.uno ? 'Palla in cima' : undefined, sc: Math.max(this.sc, 14) }); return; }
-    if (q.act && q.act.n === 'steal') q.act.d = .62;
+    const behind = Math.cos(p.yaw - Math.atan2(q.x - p.x, q.z - p.z)) < -.3; if (d < 1.25 && this.rnd() < .05 + .07 * q.rn + (behind ? .12 : 0)) { this.addFoul(q); this.emit('foul', { pid: q.id, on: p.id }); const bonus = !this.uno && this.fouls[q.team] >= 5; this.dead(p.team, p.x >= 0 ? 9 : -9, p.z, 'Fallo di ' + q.name, bonus ? { ft: p, n: 2, sub: 'Bonus: due tiri liberi' } : { sub: this.uno ? 'Palla in cima' : undefined, sc: Math.max(this.sc, 14) }); return; }
   }
   /** Uno contro uno: chi difende piantato davanti non si sposta a spallate. Per passare bisogna batterlo con un palleggio o girargli attorno. */
-  wall(h, q, dx, dz) { if (this.holder !== h || (h.act && h.act.kind !== 'catch') || q.y > .05 || (q.act && (q.act.n === 'stag' || q.act.n === 'fall' || q.act.n === 'steal'))) return 0; const hp = this.hoop(h.team), l = hyp(hp.x - h.x, hp.z - h.z) || 1, f = (dx * (hp.x - h.x) + dz * (hp.z - h.z)) / l; return f > .35 ? 1 + 7 * clamp((f - .35) / .4, 0, 1) : 0; }
+  wall(h, q, dx, dz) { if (this.holder !== h || (h.act && h.act.kind !== 'catch') || q.y > .05 || (q.act && (q.act.n === 'stag' || q.act.n === 'fall'))) return 0; const hp = this.hoop(h.team), l = hyp(hp.x - h.x, hp.z - h.z) || 1, f = (dx * (hp.x - h.x) + dz * (hp.z - h.z)) / l; return f > .35 ? 1 + 7 * clamp((f - .35) / .4, 0, 1) * (q.act && q.act.n === 'steal' ? Math.max(0, .85 - .25 * q.rn) : 1) : 0; }
   /** Un attimo prima dello scontro chi corre si prepara e frena: niente botte a tutta velocita' che cambiano direzione di colpo. */
   brace(a, c, dx, dz, gap, ma, mc) {
     const fly = (p) => p.y > 0 || (p.act && p.act.kind === 'fin'), r = a.vx * dx + a.vz * dz - (c.vx * dx + c.vz * dz), cap = 2.9 + gap * 8.5; if (r <= cap || this.phase === 'ft') return; const fa = fly(a), fc = fly(c); if (fa && fc) return;

@@ -45,7 +45,7 @@ export class Hud {
   }
   msg(t, sub, big, team) { const o = { t, sub, big, team }; if (this.gr.on && this.gr.k !== 'block') { this.q = [o]; return; } if (this.mT > .5 && this.cur?.big && !big) { this.q = [o]; return; } this.show(o); }
   show(o) { this.cur = o; const [b, s] = this.ms.children; b.textContent = o.t; s.textContent = o.sub || ''; this.ms.classList.toggle('big', !!o.big); this.ms.classList.add('on'); this.mT = o.big ? 2.0 : 1.7; }
-  shot(t, e) { const w = TIM[t] || TIM.good; if (e.kind === 'layup' || e.kind === 'dunk') return; this.tim.textContent = w + (e.contest > .45 ? ', contrastato' : ''); this.mt.esito(t, e.contest, e.ft); }
+  shot(t, e) { const w = TIM[t] || TIM.good; if (e.kind === 'layup' || e.kind === 'dunk') return; this.tim.textContent = w + (e.contest > .45 ? ', contrastato' : ''); this.mt.esito(t, e.contest, e.ft, e.d); }
   at(p, y, dx = 0) { v3.set(p.x, y, p.z).project(this.app.gfx.cam); return [(v3.x * .5 + .5) * innerWidth + dx, (-v3.y * .5 + .5) * innerHeight, v3.z < 1]; }
   legend(mode, shut) { const k = this.app.input.kind, L = LEGEND[k]; this.hintEl.replaceChildren(); if (!L || !this.app.opt.hints) { this.hintEl.hidden = true; return; } this.hintEl.hidden = false; for (const [a, b] of L[mode]) { if (this.m?.uno && /^(passa|chiama palla|blocco|smarcati)$/.test(b) || shut && /^(muovi|scatta|palleggi|blocco)$/.test(b)) continue; const s = document.createElement('span'), q = document.createElement('kbd'); q.textContent = a; s.append(q, b); this.hintEl.append(s); } }
   update(dt) {

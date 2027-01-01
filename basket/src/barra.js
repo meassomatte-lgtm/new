@@ -35,9 +35,9 @@ export class Barra {
   scritta(t, c1, c2) {
     return this.scritte[t] ||= (() => { const k = this.k, c = document.createElement('canvas'); c.width = 170 * k; c.height = 44 * k; const x = c.getContext('2d'); x.scale(k, k); x.transform(1, 0, -.20, 1, 0, 0); let px = 27; x.font = F(800, px); while (x.measureText(t).width > 128) x.font = F(800, --px); const g = x.createLinearGradient(0, 8, 0, 34); g.addColorStop(0, '#ffffff'); g.addColorStop(.45, c1); g.addColorStop(1, c2); x.textBaseline = 'middle'; x.shadowColor = c2; x.shadowBlur = 9 * k; x.fillStyle = g; x.fillText(t, 18, 22); x.fillText(t, 18, 22); return c; })();
   }
-  /** Tiro lasciato. e: esito dal motore; contro: 0..1 quanto era marcato. */
-  esito(e, contro, libero) {
-    const E = ESITI[e] || ESITI.good; this.e = { id: e, testo: E[0], c1: E[1], c2: E[2], sotto: contro > .45 ? 'CONTRASTATO' : e === 'perfect' ? libero ? 'DALLA LUNETTA' : 'OTTIMALE' : '' }; this.fine = e === 'perfect' ? 1.05 : .85; this.t = 0; this.sp = [];
+  /** Tiro lasciato. e: esito dal motore; contro: 0..1 quanto era marcato; d: metri dal canestro. */
+  esito(e, contro, libero, d = 0) {
+    const E = ESITI[e] || ESITI.good; this.e = { id: e, testo: E[0], c1: E[1], c2: E[2], sotto: !libero && d > 11.8 ? 'DA METÀ CAMPO' : contro > .45 ? 'CONTRASTATO' : !libero && d > 8.7 ? 'DA LONTANO' : e === 'perfect' ? libero ? 'DALLA LUNETTA' : 'OTTIMALE' : '' }; this.fine = e === 'perfect' ? 1.05 : .85; this.t = 0; this.sp = [];
     if (e === 'perfect') for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + Math.random() * .3, v = 50 + Math.random() * 95; this.sp.push({ a, v, r: 9 + Math.random() * 6, l: 5 + Math.random() * 9, d: .35 + Math.random() * .4, c: i % 5 < 3 ? '#9dffa6' : '#ffa53d' }); }
   }
   via() { this.a = 0; this.fine = 0; this.e = null; this.vis = false; this.el.style.opacity = 0; }
@@ -61,7 +61,7 @@ export class Barra {
     if (e) {
       const q = ss(t, 0, .12), f = Math.round(clamp(100 - Math.max(0, Math.abs(this.v - this.c) - this.w) * 260, 0, 100)), s = this.scritta(e.testo, e.c1, e.c2), ty = clamp(yc - 46, 6, H - 60); x.globalAlpha = q;
       x.fillStyle = e.c1; x.beginPath(); x.moveTo(X - 25, yv - 6); x.lineTo(X - 14, yv); x.lineTo(X - 25, yv + 6); x.closePath(); x.fill(); x.font = F(800, 17); x.textAlign = 'right'; x.textBaseline = 'middle'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 3 * k; x.fillText((top ? 100 : Math.min(f, 99)) + '%', X - 29, yv + .5); x.textAlign = 'left';
-      if (e.sotto) { x.font = F(600, 14); x.fillStyle = e.sotto === 'CONTRASTATO' ? '#ffcf8a' : 'rgba(225,238,232,.9)'; x.fillText(e.sotto, X + 42, yv + .5); } x.shadowBlur = 0;
+      if (e.sotto) { x.font = F(700, 14); x.fillStyle = /^(CON|DA )/.test(e.sotto) ? '#ffcf8a' : 'rgba(225,238,232,.9)'; x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = 'rgba(8,14,18,.72)'; x.strokeText(e.sotto, X + 42, yv + .5); x.fillText(e.sotto, X + 42, yv + .5); } x.shadowBlur = 0;
       x.strokeStyle = e.c1; x.lineWidth = 1.2; x.globalAlpha = q * .8; x.beginPath(); x.moveTo(X + 20, yc - 18); x.lineTo(X + 27, ty + 22); x.lineTo(X + 34, ty + 22); x.stroke(); x.globalAlpha = q; const z = top ? 1 + .35 * Math.exp(-t * 11) : 1; P(s, X + 22 - 85 * (z - 1), ty - 22 * (z - 1), 170 * z, 44 * z);
       if (top) for (const [dx, dy, r, o] of [[30, 8, 6, 0], [150, 10, 8, 1.3]]) { const m = r * (.7 + .3 * Math.sin(t * 13 + o)); x.fillStyle = '#eafff3'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, w = i % 2 ? m * .2 : m; x.lineTo(X + dx + Math.cos(a) * w, ty + dy + Math.sin(a) * w); } x.closePath(); x.fill(); }
       x.globalAlpha = 1;
