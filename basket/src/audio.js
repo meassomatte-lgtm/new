@@ -6,7 +6,7 @@ const A = new URL('../assets/audio/', import.meta.url).href, clamp = (v, a, b) =
 export const TRACKS = [{ id: 'luci-accese', name: 'Luci accese', a: 6.4, b: 57.6 }, { id: 'campetto', name: 'Campetto', a: 13.521, b: 54.085 }];
 export const SOUND = { music: true, game: true, crowd: true, fx: true, voice: true, mv: .6, cv: .6, fv: 1, vv: .9 };
 /** Voce dello speaker: piu' riprese della stessa parola, scelte a caso. */
-const VOCI = { tripla: ['tripla1', 'tripla2', 'tripla3'], dunk: ['schiacciata1'], block: ['stoppata1', 'stoppata2'], time: ['timeout1', 'timeout2'] };
+const VOCI = { tripla: ['tripla1', 'tripla2', 'tripla3'], dunk: ['schiacciata1'], block: ['stoppata1', 'stoppata2'], time: ['timeout1', 'timeout2'], due: ['dafuori1', 'dafuori2'] };
 const HERE = { d: 1, pan: 0 };
 
 export class Audio2 {
