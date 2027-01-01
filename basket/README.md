@@ -20,7 +20,7 @@ npx serve .        # poi /basket/
 
 ## Doppio palleggio
 
-Vale in tutte le modalità. Finta, tiro e passaggio chiudono il palleggio (`close()` in `src/sim.js`, che mette `used`): da lì si può solo passare o tirare, girando sul perno. Una finta fatta prima di palleggiare non lo consuma. `give()` azzera tutto quando la palla cambia mani.
+Vale in tutte le modalità. Finta, tiro e passaggio chiudono il palleggio (`close()` in `src/sim.js`, che mette `used`): da lì si può solo passare o tirare, girando sul perno. Una finta fatta prima di palleggiare non lo consuma. Chi riparte lo stesso commette infrazione e la palla va agli altri: subito con una mossa di palleggio, dopo un avviso se insiste a muoversi (0,8 secondi da soli, 1,5 nel 3 contro 3, dove la levetta serve anche a scegliere il compagno). `give()` azzera tutto quando la palla cambia mani.
 
 ## Campetto, regole
 

@@ -66,7 +66,7 @@ export class Sim {
   }
   setPoss(team, sc = 24, force) { if (this.poss !== team || force) { if (this.uno && this.poss !== team && this.phase === 'live') this.clr = false; /* palla recuperata: prima di tirare si esce dall'arco */ this.poss = team; this.sc = sc; this.emit('poss', { team }); this.players.forEach(p => { p.ai.role = null; p.ai.drive = 0; }); } }
   give(p, act) {
-    const b = this.ball, w = [b.x, b.y, b.z], b0 = toLocal(p, w); { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), q = clamp(6 / (hyp(b.vx - p.vx, b.vy || 0, b.vz - p.vz) || 1), 0, 1), x = (b.vx - p.vx) * q, z = (b.vz - p.vz) * q; b0.v = [c * x - s * z, (b.vy || 0) * q, s * x + c * z]; } p.db = null; b.holder = p; b.out = false; b.st = 'held'; b.last = p.team; b.lastP = p; b.shot = null; p.dribbling = false; p.used = false; p.dr = 0; p.gt = this.t; p.pvt = null; p.told = false; p.cdT = 0; this.hc = 0;
+    const b = this.ball, w = [b.x, b.y, b.z], b0 = toLocal(p, w); { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), q = clamp(6 / (hyp(b.vx - p.vx, b.vy || 0, b.vz - p.vz) || 1), 0, 1), x = (b.vx - p.vx) * q, z = (b.vz - p.vz) * q; b0.v = [c * x - s * z, (b.vy || 0) * q, s * x + c * z]; } p.db = null; b.holder = p; b.out = false; b.st = 'held'; b.last = p.team; b.lastP = p; b.shot = null; p.dribbling = false; p.used = false; p.dr = 0; p.gt = this.t; p.pvt = null; p.told = p.dd = false; p.cdT = 0; this.hc = 0;
     p.act = act === 'inb' ? { n: 'inb', t: 0, d: 99, kind: 'hold' } : { n: 'catch', t: 0, d: .24, kind: 'catch', b0 }; p.ai.hold = 0;
   }
   setFT(p, n) {
@@ -261,7 +261,8 @@ export class Sim {
       else {
         // i tasti premuti un attimo prima del tempo restano in attesa: le mosse si legano una all'altra
         if (p.user) { if (c.move) { p.qm = c.move; p.qt = .34; } if (c.shoot && !p.shPrev) { p.sq = .34; p.qt = 0; } p.qt -= DT; p.sq -= DT; if (p.act && p.act.kind !== 'move' && p.act.kind !== 'catch') p.qt = p.sq = 0; }
-        if (p.user && p.used && (!a || a.n === 'fake')) { if (p.qt > 0) { p.qt = 0; this.emit('closed', { pid: p.id, key: 1 }); } else if (!a && !p.told && hyp(c.mx, c.mz) > .6 && (p.cdT = (p.cdT || 0) + DT) > .25) { p.told = true; this.emit('closed', { pid: p.id }); } }
+        if (p.user && p.used && (!a || a.n === 'fake')) { // doppio palleggio: subito con una mossa di palleggio, dopo un avviso se si insiste a ripartire. Nel 3 contro 3 c'e' piu' margine, perche' la levetta serve anche a scegliere a chi passare
+          p.cdT = !a && hyp(c.mx, c.mz) > .6 ? (p.cdT || 0) + DT : 0; if (p.cdT > .2 && !p.told) { p.told = true; this.emit('closed', { pid: p.id }); } if (p.qt > 0 || p.cdT > (this.uno || this.free ? .8 : 1.5)) { p.qt = p.cdT = 0; p.dd = true; } }
         const mv = p.user ? (p.qt > 0 ? p.qm : null) : c.move, sh = p.user ? p.sq > 0 : c.shoot && !p.shPrev;
         if (mv && this.startMove(p, mv, c)) { a = p.act; p.qt = 0; }
         else if (c.pass >= 0) { if (this.startPass(p, this.players[c.pass], c.lob)) a = p.act; }
@@ -437,13 +438,14 @@ export class Sim {
   }
   rules() {
     const b = this.ball, P = this.players, live = this.phase === 'live', h = b.holder; if (this.free) { this.sc = 24; this.lt = b.st === 'loose' ? (this.lt || 0) + DT : 0; if (this.lt > 2.4 && this.phase === 'live') { this.lt = 0; this.phase = 'dead'; this.pt = .5; } }
+    if (live && h && h.dd) { h.dd = false; h.stats.to++; if (this.uno || this.free) this.emit('whistle'); if (this.free) this.emit('msg', { text: 'Doppio palleggio', sub: 'Si ricomincia', team: h.team }); this.dead(h.team ^ 1, h.x >= 0 ? 9 : -9, h.z, 'Doppio palleggio'); return; }
     if (live || (this.phase === 'inbound' && this.inb.got)) {
       if (this.cfg.mode === 'quarti' && live) { const q = this.clock; this.clock = Math.max(0, this.clock - DT); if (q > 0 && this.clock === 0) this.emit('buzzer'); }
       if ((this.cfg.mode === 'punti' || this.uno) && live) this.clock += DT;
       if (this.uno) { if (live) this.sc = Math.max(.01, this.sc - DT); if (live && h && !this.clr && isThree(h.x, h.z, 1)) { this.clr = true; this.emit('cleared', { pid: h.id }); }
         if (live && h && !h.y && !(h.act && h.act.kind === 'fin')) {
           if (h === this.user && this.t - h.gt > .35 && (Math.abs(h.x) > C.HW - .08 || h.z > C.HL - .08)) { h.stats.to++; this.dead(h.team ^ 1, 0, 0, 'Piede fuori'); return; }
-          this.hc = h.used && !(h.act && h.act.kind === 'shot') ? (this.hc || 0) + DT : 0; if (this.hc > 5) { h.stats.to++; this.dead(h.team ^ 1, 0, 0, 'Cinque secondi'); return; } } }
+          this.hc = h.used && !(h.act && h.act.kind === 'shot') ? (this.hc || 0) + DT : 0; if (this.hc > 5) { h.stats.to++; this.emit('whistle'); this.dead(h.team ^ 1, 0, 0, 'Cinque secondi'); return; } } }
       else if (live && h) { const q = this.sc; this.sc -= DT; if (this.sc <= 0 && !(h.act && h.act.done)) { this.sc = 24; h.stats.to++; this.emit('buzzer', { short: 1 }); this.dead(h.team ^ 1, 9, h.z, 'Infrazione di 24 secondi'); return; } if (Math.ceil(q) !== Math.ceil(this.sc) && this.sc < 5) this.emit('tick'); }
       else if (live && b.st !== 'shot') this.sc = Math.max(.01, this.sc - DT);
     }
