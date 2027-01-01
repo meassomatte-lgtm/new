@@ -87,6 +87,8 @@ function rawLocal(p) {
         const f = lerp(.25, 5.05, ss(t, tj * .55, R - .02)), r = lerp(.52, .74, ss(f, 1.5, 4.2)) * k, c = [lerp(-.16, -.40, Math.sin(clamp((f - .25) / 4.8, 0, 1) * Math.PI)), y * .86 + r * -Math.sin(f), Math.cos(f) * r * .92 + .06]; return from(a.b0, arc(L3(c, up, ss(t, R - .11, R))), t, T0); }
       const back = st === 'two' ? [0, y * 1.24, -.06] : st === 'toma' ? [-.20, y * 1.10, -.34] : st === 'rev' ? [0, y * 1.12, .34] : [-.26, y * 1.22, -.10], q = L3(lo, back, ss(t, tj * .7, tj + D * .52)), u = ss(t, tj + D * (st === 'toma' ? .55 : .36), R), o = L3(q, up, u); if (st === 'toma') o[1] += .16 * Math.sin(Math.PI * u) * k; return from(a.b0, arc(o), t, T0);
     }
+    if (m === 'catch' && a.tl !== undefined) { // rimbalzo: presa in alto a due mani, poi la palla scende davanti al viso e si tiene sotto il mento finche' si atterra
+      const t = a.t, tl = a.tl, y0 = a.b0[1], top = [0, clamp(y0 + .02, 1.3 * k, p.h * 1.27), .30 * k], chin = [0, 1.36 * k, .31], q = L3(top, chin, ss(t, Math.min(.07, tl * .3), Math.max(.26, tl * .92))); return from(a.b0, L3(q, [h * .14, 1.14 * k, .32], ss(t, tl + .02, tl + .24)), t, .15); }
     if (m === 'catch') return from(a.b0, [h * .14, 1.12 * k, .32], a.t, a.d);
     if (m === 'inb') return [0, (1.05 + .55 * ss(a.t, .3, .7)) * k, .34];
   }

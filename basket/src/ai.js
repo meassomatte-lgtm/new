@@ -39,10 +39,15 @@ function loose(S, p, c) {
     // taglia fuori
     if (!s.hit) { const mine = S.opps(p).map(q => [hyp(q.x - p.x, q.z - p.z), q]).sort((x, y) => x[0] - y[0])[0][1]; if (p.team !== s.team && hyp(mine.x - tx, mine.z - tz) < 4.5) { tx = lerp(mine.x, tx, .55); tz = lerp(mine.z, tz, .55); } else if (p.team === s.team && !S.uno && (p.r.reb < .5 || S.dHoop(p) > 7)) { return retreat(S, p, c); } }
   } else if (inAir) { const T = fall(b, 2.2); tx = b.x + b.vx * T; tz = b.z + b.vz * T; } else { tx = b.x + b.vx * .25; tz = b.z + b.vz * .25; }
+  const rb = S.rb, A = p.ai, foe = S.user && p.team !== S.user.team; if (rb && !rb.in && (b.st === 'loose' || b.shot.hit)) { tx = rb.x; tz = rb.z; }
+  if (foe && b.chT !== undefined) { // anche gli avversari devono vedere dove va la palla prima di muoversi, e non saltano sempre a tempo
+    const D = S.cfg.diff, own = S.poss === p.team; if (S.uno && own && b.st === 'shot' && !b.shot.hit && S.rnd() > [.10, .25, .6, 1][D]) { c.look = Math.atan2(b.x - p.x, b.z - p.z); return c; } // chi ha tirato guarda il tiro: va a rimbalzo solo dopo il ferro
+    if (A.chT !== b.chT) { A.chT = b.chT; A.jump = S.rnd() > [.55, .34, .16, .04][D] * (S.uno && own ? 1 : .5); A.late = S.rnd() * [.22, .15, .08, .02][D]; } if (S.t - b.chT < S.D.react * (S.uno ? own ? 2.1 : .8 : .7) && A.lx !== undefined && S.t - A.lt < .1) { tx = A.lx; tz = A.lz; } A.lx = tx; A.lz = tz; A.lt = S.t;
+  }
   tx = clamp(tx, -C.HW, C.HW); tz = clamp(tz, S.z0 + .1, C.HL);
   const me = hyp(tx - p.x, tz - p.z), better = S.players.filter(q => q.team === p.team && q !== p && hyp(tx - q.x, tz - q.z) < me - .3).length;
   if (better >= (inAir ? 2 : 1) && !(S.user && S.user.team === p.team && better === 1 && hyp(tx - S.user.x, tz - S.user.z) < me)) { return S.poss === p.team ? offBall(S, p, c, 0) : retreat(S, p, c); }
-  go(c, p, tx, tz, { full: true, spr: true, stop: .12, sprD: 1.2 }); if (inAir && b.vy < 0 && !p.y && me < .75) { const T = fall(b, S.reach(p) + .42); if (T < .36 && T >= 0 && b.y > S.reach(p) - .1) c.shoot = true; } return c;
+  go(c, p, tx, tz, { full: true, spr: true, stop: .12, sprD: 1.2 }); if (rb && !p.y && !p.act && me < 1.1) { const r = S.board(p); if (r && r.ok && r.ld < .12 - (foe ? A.late : 0) && r.ld > -.10 && (!foe || A.jump)) c.shoot = true; } return c;
 }
 function fall(b, y) { const g = 9.81, d = b.vy * b.vy + 2 * g * (b.y - y); return d <= 0 ? .15 : clamp((b.vy + Math.sqrt(d)) / g, 0, 2); }
 function retreat(S, p, c) { const h = S.hoop(p.team ^ 1), s = p.id % 3 - 1; go(c, p, s * 2.6, h.z - Math.sign(h.z) * (4.2 + Math.abs(s)), { spr: true, sprD: 4 }); return c; }

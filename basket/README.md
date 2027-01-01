@@ -22,6 +22,10 @@ npx serve .        # poi /basket/
 
 Vale in tutte le modalità. Finta, tiro e passaggio chiudono il palleggio (`close()` in `src/sim.js`, che mette `used`): da lì si può solo passare o tirare, girando sul perno. Una finta fatta prima di palleggiare non lo consuma. Chi riparte lo stesso commette infrazione e la palla va agli altri: subito con una mossa di palleggio, dopo un avviso se insiste a muoversi (0,8 secondi da soli, 1,5 nel 3 contro 3, dove la levetta serve anche a scegliere il compagno). `give()` azzera tutto quando la palla cambia mani.
 
+## Rimbalzi
+
+Dopo il ferro un cerchio a terra segna dove scende la palla. Quando è il momento compare «Salta!» e il cerchio (e il pulsante sul telefono) diventa verde: il giocatore si carica sulle gambe, stacca a tempo e va incontro alla palla. A Facile, sul cerchio, salta da solo. Chi sta fra l'avversario e il canestro tiene la posizione (taglia fuori). I bot reagiscono con un ritardo che dipende dalla difficoltà e non saltano sempre a tempo. La previsione usa la stessa fisica della palla (`foresee` in `src/sim.js`). Una palla che sta entrando non si può toccare.
+
 ## Campetto, regole
 
 Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi segna tiene palla. Dopo un rimbalzo in difesa o una palla rubata si esce dall'arco prima di tirare. Se la palla esce, tocca la recinzione o chi la porta pesta la riga, va all'altro in cima all'arco. La riga di metà campo ferma il giocatore ma non è fallo. Con il palleggio chiuso ci sono cinque secondi per tirare. Nel codice è la modalità `uno`.
