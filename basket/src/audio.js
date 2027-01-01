@@ -1,10 +1,12 @@
-// Suoni: registrazioni vere (assets/audio) su quattro canali regolabili: musica, tifo, effetti, volume generale.
+// Suoni: registrazioni vere (assets/audio, assets/voci) su canali regolabili: musica, tifo, effetti, speaker, volume generale.
 // Se i file non arrivano, gli effetti principali vengono sintetizzati, cosi' il gioco non resta mai muto.
 import { FX, CROWD } from './sounds.js';
 const A = new URL('../assets/audio/', import.meta.url).href, clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a);
 /** a e b: inizio e fine (secondi, a tempo di battuta) del tratto che si ripete una volta prima del finale. */
 export const TRACKS = [{ id: 'luci-accese', name: 'Luci accese', a: 6.4, b: 57.6 }, { id: 'campetto', name: 'Campetto', a: 13.521, b: 54.085 }];
-export const SOUND = { music: true, game: true, crowd: true, fx: true, mv: .6, cv: .6, fv: 1 };
+export const SOUND = { music: true, game: true, crowd: true, fx: true, voice: true, mv: .6, cv: .6, fv: 1, vv: .9 };
+/** Voce dello speaker: piu' riprese della stessa parola, scelte a caso. */
+const VOCI = { tripla: ['tripla1', 'tripla2', 'tripla3'], dunk: ['schiacciata1'], block: ['stoppata1', 'stoppata2'], time: ['timeout1', 'timeout2'] };
 const HERE = { d: 1, pan: 0 };
 
 export class Audio2 {
@@ -16,7 +18,7 @@ export class Audio2 {
     try {
       const x = this.x = this.cx || new C({ latencyHint: 'interactive' }), G = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; };
       const lim = x.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = .003; lim.release.value = .16; lim.connect(x.destination);
-      this.out = G(this.vol, lim); this.bus = { music: G(0, this.out), crowd: G(0, this.out), fx: G(0, this.out) }; this.duck = G(1, this.bus.music); this.ml = x.createBiquadFilter(); this.ml.type = 'lowpass'; this.ml.frequency.value = 20000; this.ml.Q.value = .4; this.ml.connect(this.duck);
+      this.out = G(this.vol, lim); this.cdk = G(1, this.out); this.bus = { music: G(0, this.out), crowd: G(0, this.cdk), fx: G(0, this.out), voice: G(0, this.out) }; this.speakers(); this.duck = G(1, this.bus.music); this.ml = x.createBiquadFilter(); this.ml.type = 'lowpass'; this.ml.frequency.value = 20000; this.ml.Q.value = .4; this.ml.connect(this.duck);
       this.rv = x.createConvolver(); this.rv.buffer = this.hall(); this.rv.connect(this.rvg = G(1, this.bus.fx)); this.rc = x.createConvolver(); this.rc.buffer = this.rv.buffer; this.rc.connect(G(.5, this.bus.crowd));
       const n = x.sampleRate * 2 | 0; this.nb = x.createBuffer(1, n, x.sampleRate); const d = this.nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       this.apply(); if (!this.cx) document.addEventListener('visibilitychange', () => document.hidden ? x.suspend?.() : x.resume?.()); this.ready = Promise.all([this.file('fx.mp3').then(b => this.fxb = b && this.sync(b)), this.file('crowd.mp3').then(b => { if (this.crb = b && this.sync(b)) this.bed(); })]); if (this.street) this.outdoor(); if (!this.cx) this.radio();
@@ -31,7 +33,7 @@ export class Audio2 {
   sync(b) { const d = b.getChannelData(0), n = Math.min(d.length, b.sampleRate * .32 | 0); let m = 0, i = 0; for (let k = 0; k < n; k++) m = Math.max(m, Math.abs(d[k])); while (i < n && Math.abs(d[i]) < m * .4) i++; b.t0 = m > .1 ? i / b.sampleRate : .15; return b; }
   set(k, v) { this.o[k] = v; this.apply(); if (k === 'music' || k === 'game') this.radio(); }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.setTargetAtTime(v, this.x.currentTime, .05); }
-  apply() { if (!this.x) return; const t = this.x.currentTime, o = this.o, S = (g, v, k = .12) => g.gain.setTargetAtTime(v, t, k), play = this.mode !== 'menu'; S(this.bus.music, o.music && (o.game || !play) ? o.mv * (this.mode === 'game' ? .42 : 1) : 0, .35); S(this.bus.crowd, o.crowd ? o.cv * (this.mode === 'menu' ? .32 : this.mode === 'pause' ? .4 : 1) : 0, .3); S(this.bus.fx, o.fx ? o.fv : 0); this.ml.frequency.setTargetAtTime(this.mode === 'pause' ? 700 : 20000, t, .12); }
+  apply() { if (!this.x) return; const t = this.x.currentTime, o = this.o, S = (g, v, k = .12) => g.gain.setTargetAtTime(v, t, k), play = this.mode !== 'menu'; S(this.bus.music, o.music && (o.game || !play) ? o.mv * (this.mode === 'game' ? .42 : 1) : 0, .35); S(this.bus.crowd, o.crowd ? o.cv * (this.mode === 'menu' ? .32 : this.mode === 'pause' ? .4 : 1) : 0, .3); S(this.bus.fx, o.fx ? o.fv : 0); S(this.bus.voice, o.voice ? o.vv : 0); this.ml.frequency.setTargetAtTime(this.mode === 'pause' ? 700 : 20000, t, .12); }
   /** Dove siamo: 'menu', 'game' oppure 'pause'. */
   scene(m) { if (m === this.mode) return; const g = this.mode; this.mode = m; if (!this.x) return; this.apply(); this.radio(); if (m === 'menu' || g === 'menu') { this.mood(.1); this.defend(false); } }
 
@@ -39,7 +41,7 @@ export class Audio2 {
   /** false = palazzetto, true = strada: cambiano ambiente, riverbero, pubblico e materiali. */
   place(v) { if (!!v === !!this.street) return; this.street = !!v; if (this.x) this.outdoor(); }
   async outdoor() {
-    const v = this.street, x = this.x; this.rvg.gain.setTargetAtTime(v ? .13 : 1, x.currentTime, .2); this.tm = -1; this.df = null; this.mood(0); this.defend(false); if (!v) { const s = this.amb; this.amb = null; if (s) { s.g.gain.setTargetAtTime(0, x.currentTime, .3); s.s.stop(x.currentTime + 1.5); } return; }
+    const v = this.street, x = this.x; this.rvg.gain.setTargetAtTime(v ? .13 : 1, x.currentTime, .2); this.vwet.gain.setTargetAtTime(v ? 0 : 1, x.currentTime, .2); this.tm = -1; this.df = null; this.mood(0); this.defend(false); if (!v) { const s = this.amb; this.amb = null; if (s) { s.g.gain.setTargetAtTime(0, x.currentTime, .3); s.s.stop(x.currentTime + 1.5); } return; }
     if (this.wants() && this.cur && this.cur.T.id !== 'campetto' && !this.busy) { this.tr = TRACKS.findIndex(t => t.id === 'campetto') - 1; this.halt(.8); this.next(); } else if (!this.cur) this.tr = TRACKS.findIndex(t => t.id === 'campetto') - 1;
     this.yd ||= Promise.all(['strada', 'catena', 'asfalto'].map(n => this.file(n + '.mp3'))).then(([a, b, c]) => { for (const q of [b, c]) if (q) { const d = q.getChannelData(0); let m = 0, i = 0; for (const s of d) m = Math.max(m, Math.abs(s)); while (i < d.length && Math.abs(d[i]) < m * .12) i++; q.t0 = Math.max(0, i / q.sampleRate - .012); } return this.ys = { strada: a, catena: b, asfalto: c }; }); await this.yd;
     if (!this.street || this.amb || !this.ys.strada) return; const s = x.createBufferSource(), g = x.createGain(); s.buffer = this.ys.strada; s.loop = true; s.loopStart = .06; s.loopEnd = s.buffer.duration - .06; g.gain.value = 0; s.connect(g); g.connect(this.bus.crowd); s.start(0, Math.random() * 18); g.gain.setTargetAtTime(5.5, x.currentTime, .8); this.amb = { s, g };
@@ -73,6 +75,14 @@ export class Audio2 {
   ooh(k = 1) { if (this.x) this.say(this.any(['ooh1', 'ooh2']), .75 * k); }
   aww(k = 1) { if (this.x) this.say('aww', .8 * k); }
   boo(k = 1) { if (this.x) this.say('boo', .5 * k); }
+
+  // ---------------------------------------------------------------- speaker
+  /** Impianto del palazzetto: la voce esce dalle casse appese e torna indietro con due echi sempre piu' scuri. */
+  speakers() { const x = this.x, v = this.vin = x.createGain(), w = this.vwet = x.createGain(), f = x.createBiquadFilter(), fb = x.createGain(); v.connect(this.bus.voice); f.type = 'lowpass'; f.frequency.value = 2600; fb.gain.value = .30; w.gain.value = this.street ? 0 : 1; for (const [t, g] of [[.095, .30], [.172, .22]]) { const d = x.createDelay(.5), a = x.createGain(); d.delayTime.value = t; a.gain.value = g; v.connect(d); d.connect(a); a.connect(f); if (t > .1) { a.connect(fb); fb.connect(d); } } f.connect(w); w.connect(this.bus.voice); }
+  /** Scarica le voci prima che servano. */
+  voices() { if (!this.x) return; this.vb ||= {}; for (const n of Object.values(VOCI).flat()) this.vb[n] ||= this.file('../voci/' + n + '.mp3').then(b => { if (b) { const d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < .03) i++; b.t0 = Math.max(0, i / b.sampleRate - .01); } return b; }); }
+  /** Lo speaker annuncia l'azione; musica e tifo si abbassano un momento. g: forza (in casa urla di piu'). */
+  async speaker(k, g = 1, at = .1) { const L = VOCI[k]; if (!this.x || !L || !this.o.voice) return; this.voices(); const t0 = this.x.currentTime, b = await this.vb[this.any(L)], x = this.x, t = x.currentTime; if (!b || t - t0 > .6) return; /* arrivata tardi: meglio tacere */ const s = x.createBufferSource(), a = x.createGain(), q = this.spk; if (q) { q.a.gain.setTargetAtTime(0, t, .03); try { q.s.stop(t + .2); } catch { } } s.buffer = b; s.playbackRate.value = rnd(.985, 1.02); a.gain.value = g; s.connect(a); a.connect(this.vin); s.start(t + at, b.t0); this.spk = { s, a }; s.onended = () => { if (this.spk?.s === s) this.spk = null; }; this.dip(.38, .9); const c = this.cdk.gain; c.cancelScheduledValues(t); c.setTargetAtTime(.62, t + at, .05); c.setTargetAtTime(1, t + at + 1.1, .35); }
 
   // ---------------------------------------------------------------- effetti
   /** Suona una variante a caso del gruppo n, mai la stessa due volte di fila. P: vicinanza e lato rispetto alla telecamera. */

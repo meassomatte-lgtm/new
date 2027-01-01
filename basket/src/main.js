@@ -97,6 +97,7 @@ class App {
   loop(t) {
     requestAnimationFrame(x => this.loop(x)); this.audio.scene(this.state === 'play' || this.state === 'end' ? 'game' : this.state === 'pause' ? 'pause' : 'menu'); if (this.busy || this.lost || !this.match) return; let ms = Math.max(0, t - this.last0); this.last0 = t; const raw = ms; if (Math.abs(ms - (this.ms ?? ms)) < 4) ms = this.ms = (this.ms ?? ms) + (ms - (this.ms ?? ms)) * .12; else this.ms = undefined; // toglie il tremolio dell'orologio del browser
     const dt = Math.min(.1, Math.max(0, ms / 1000)); const I = this.input.read(); if (this.input.kind === 'pad' && this.state !== 'play') { if (I.hit.has('tiro')) document.activeElement?.click?.(); const y = I.y > .6 ? 1 : I.y < -.6 ? -1 : 0; if (y && y !== this.ny) this.nav(y); this.ny = y; }
+    if (I.hit.has('tempo') && this.state === 'play') this.match?.askTO(); if (this.match?.sim.phase === 'timeout' && this.state === 'play' && (I.hit.has('tiro') || I.hit.has('passa'))) this.match.sim.skipTO();
     if (I.hit.has('pausa') && !(performance.now() - this.esc < 400)) this.state === 'play' ? this.pause(true) : this.state === 'pause' ? this.pause(false) : 0;
     if (this.turned()) return; if (raw < 200 && !this.match?.show?.on) { this.gfx.adapt(raw, dt); this.bench(raw, dt); } if (this.busy || !this.match) return; this.frame(dt, I);
   }

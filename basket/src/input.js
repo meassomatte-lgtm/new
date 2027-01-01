@@ -1,5 +1,5 @@
 // Comandi: tastiera, mouse, gamepad e touch. Tutto finisce in un unico stato.
-const KEYS = { KeyW: 'su', ArrowUp: 'su', KeyS: 'giu', ArrowDown: 'giu', KeyA: 'sx', ArrowLeft: 'sx', KeyD: 'dx', ArrowRight: 'dx', ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'tiro', KeyE: 'passa', KeyF: 'finta', KeyJ: 'front', KeyK: 'legs', KeyL: 'back', KeyI: 'spin', KeyU: 'low', KeyO: 'hesi', KeyQ: 'blocco', KeyC: 'difendi', ControlLeft: 'difendi', KeyP: 'pausa', Escape: 'pausa' };
+const KEYS = { KeyW: 'su', ArrowUp: 'su', KeyS: 'giu', ArrowDown: 'giu', KeyA: 'sx', ArrowLeft: 'sx', KeyD: 'dx', ArrowRight: 'dx', ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'tiro', KeyE: 'passa', KeyF: 'finta', KeyJ: 'front', KeyK: 'legs', KeyL: 'back', KeyI: 'spin', KeyU: 'low', KeyO: 'hesi', KeyQ: 'blocco', KeyC: 'difendi', ControlLeft: 'difendi', KeyP: 'pausa', KeyT: 'tempo', Escape: 'pausa' };
 export const MOVE_KEYS = ['front', 'legs', 'back', 'spin', 'low', 'hesi'];
 export class Input {
   constructor() {
@@ -36,7 +36,7 @@ export class Input {
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end); el.addEventListener('contextmenu', (e) => e.preventDefault()); const d = this.drop; this.drop = () => { d?.(); end({ pointerId: id, type: '' }); };
   }
   gamepad() {
-    const g = [...(navigator.getGamepads?.() || [])].find(p => p && p.connected && p.mapping === 'standard'); this.gx = this.gy = 0; if (!g) { if (this.pb.length) this.release(); return; } const B = ['tiro', 'passa', 'finta', 'blocco', 'low', 'hesi', 'difendi', 'sprint', 'pausa', 'pausa', null, null, null, null, null, null]; // A tiro/salto, B passa, X finta/ruba, Y blocco, LB basso, RB esitazione, LT proteggi, RT sprint
+    const g = [...(navigator.getGamepads?.() || [])].find(p => p && p.connected && p.mapping === 'standard'); this.gx = this.gy = 0; if (!g) { if (this.pb.length) this.release(); return; } const B = ['tiro', 'passa', 'finta', 'blocco', 'low', 'hesi', 'difendi', 'sprint', 'tempo', 'pausa', null, null, null, null, null, null]; // A tiro/salto, B passa, X finta/ruba, Y blocco, LB basso, RB esitazione, LT proteggi, RT sprint
     const ax = g.axes, l = Math.hypot(ax[0], ax[1]); if (l > .18) { this.gx = ax[0]; this.gy = ax[1]; this.setKind('pad'); } g.buttons.forEach((b, i) => { const k = B[i]; if (!k) return; if (b.pressed && !this.pb[i]) { this.press(k); this.setKind('pad'); } else if (!b.pressed && this.pb[i]) this.held.delete(k); this.pb[i] = b.pressed; });
     const rx = ax[2] || 0, ry = ax[3] || 0, r = Math.hypot(rx, ry); if (r > .7 && !this.rs) { this.rs = true; this.setKind('pad'); this.press(Math.abs(rx) > Math.abs(ry) ? (rx < 0 ? 'padL' : 'padR') : ry < 0 ? 'spin' : 'back'); setTimeout(() => ['padL', 'padR', 'spin', 'back'].forEach(k => this.held.delete(k)), 60); } else if (r < .35) this.rs = false; // levetta destra: palleggi
   }

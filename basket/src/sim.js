@@ -20,7 +20,7 @@ export class Sim {
     this.user = this.players.find(p => p.user) || null;
     this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, st: 'dead', holder: null, last: 0, lastP: null, shot: null, spin: 0 };
     this.score = [0, 0]; this.fouls = [0, 0]; this.q = 1; this.clock = this.cfg.mode === 'quarti' ? this.cfg.qlen : 0; this.sc = 24; this.side = 1; this.poss = 0; this.arrow = 0; this.byQ = [[], []];
-    this.assist = { p: null, t: -9 }; this.pin = null; this.pinT = this.scrT = -9; this.over = false; this.free = this.cfg.mode === 'libero'; this.uno = this.cfg.mode === 'uno'; this.z0 = this.uno ? 0 : -C.HL; this.clr = true; this.ball.street = this.uno; this.screen = null; if (this.free) this.setFree(true); else if (this.uno) this.setupCheck(0); else this.setTip();
+    this.assist = { p: null, t: -9 }; this.pin = null; this.pinT = this.scrT = -9; this.over = false; this.free = this.cfg.mode === 'libero'; this.uno = this.cfg.mode === 'uno'; this.z0 = this.uno ? 0 : -C.HL; this.clr = true; this.ball.street = this.uno; this.screen = null; this.to = this.free || this.uno ? [0, 0] : [2, 2]; this.toReq = this.tout = null; this.run = { t: -1, n: 0 }; if (this.free) this.setFree(true); else if (this.uno) this.setupCheck(0); else this.setTip();
   }
   emit(type, o = {}) { this.ev.push({ type, ...o }); }
   dir(team) { return this.uno ? 1 : (team === 0 ? -1 : 1) * this.side; }                 // al campetto si attacca tutti nello stesso canestro
@@ -76,15 +76,41 @@ export class Sim {
     F(O[0], -2.75, .55); F(O[1], 2.75, .55); F(M[0], 2.75, 1.7); this.place(O[2], -3.4, d * (C.HL - 8.6), d > 0 ? 0 : Math.PI); this.place(M[1], 3.0, d * (C.HL - 8.9), d > 0 ? 0 : Math.PI);
     this.give(p); p.act = null; this.setPoss(p.team, 14, true); this.emit('warp'); this.emit('ftstart', { pid: p.id, n });
   }
+  // Time out come da regolamento FIBA: due nel primo tempo, tre nel secondo, uno a supplementare (due nelle partite a punti).
+  // Si prenota quando si vuole; lo si ottiene alla prima palla ferma, oppure dopo un canestro subito.
+  askTO(team) {
+    if (!this.to || this.over || this.phase === 'timeout' || this.phase === 'break') return false; if (this.toReq) { if (this.toReq.team !== team) return false; this.toReq = null; this.emit('toAsk', { team, off: 1 }); return true; }
+    if (this.to[team] <= 0) return false; this.toReq = { team }; this.emit('toAsk', { team }); return true;
+  }
+  startTO(next) {
+    const team = this.toReq.team; this.toReq = null; this.to[team]--; this.run = { t: -1, n: 0 }; this.phase = 'timeout'; this.pt = 0; this.tout = { team, next, st: 0 }; const h = this.ball.holder; if (h) { h.dribbling = false; this.dropBall(); } this.ball.shot = null; for (const p of this.players) if (!p.y) p.act = null; this.emit('timeout', { team, left: this.to[team] });
+  }
+  /** Posto di p nel cerchio davanti alla propria panchina: [x, z, centro x, centro z]. */
+  huddle(p) { const i = p.user ? 0 : 1 + this.mates(p).filter(q => q.id < p.id && !q.user).length - (this.user && this.user.team === p.team ? 0 : 1), cx = -(C.HW - 1.7), cz = p.team ? -7.4 : 7.4, a = [Math.PI, 1.02, -1.02][i % 3]; return [cx + Math.cos(a) * .78, cz + Math.sin(a) * .78, cx, cz]; }
+  /** Secondi che mancano alla ripresa. */
+  get toLeft() { return this.phase === 'timeout' ? Math.max(0, (this.tout.end || 8.6) - this.pt) : 0; }
+  skipTO() { const T = this.tout; if (this.phase === 'timeout' && T.st === 2 && this.pt > 2.9 && !T.end) { T.end = this.pt + .32; T.st = 3; this.emit('cut'); } }
+  timeoutStep() {
+    const T = this.tout, b = this.ball; if (!T.st && this.pt > 1.75) { T.st = 1; this.emit('cut'); }
+    else if (T.st === 1 && this.pt > 2.05) { T.st = 2; for (const p of this.players) { const [x, z, cx, cz] = this.huddle(p), k = 2.1; this.place(p, cx + (x - cx) * k, cz + (z - cz) * k, Math.atan2(cx - x, cz - z)); } Object.assign(b, { st: 'dead', holder: null, shot: null, x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0 }); this.emit('huddle', { team: T.team }); }
+    else if (T.st === 2 && this.pt > 8.3) { T.st = 3; T.end = 8.62; this.emit('cut'); }
+    else if (T.st === 3 && this.pt > T.end) { const n = T.next; this.tout = null; this.players.forEach(p => { p.st = Math.min(1, p.st + .4); }); this.emit('toend', { team: T.team }); if (n.I) this.setupBase(n.I); else if (n.ft) this.setFT(n.ft, n.n); else this.setupInbound(n); }
+  }
+  /** Rimessa dal fondo a giocatori gia' schierati, dopo un time out chiesto su canestro subito. */
+  setupBase(I) {
+    const inb = I.p, T = inb.team, d = this.dir(T), s = -d, h = this.hoop(T), R = this.mates(inb), O = this.opps(inb), f = d > 0 ? 0 : Math.PI, q = I.x >= 0 ? 1 : -1; this.place(inb, I.x, I.z, f);
+    R.forEach((p, i) => { const x = i ? -3.4 * q : 1.6 * q, z = s * (C.HL - (i ? 7.5 : 3.8)); this.place(p, x, z, Math.atan2(I.x - x, I.z - z)); }); O.forEach((p, i) => { const m = R[i]; if (m) { const k = .16 + i * .05; this.place(p, lerp(m.x, h.x, k), lerp(m.z, h.z, k), f + Math.PI); } else this.place(p, 0, s * (C.HL - 12.5), f + Math.PI); });
+    this.phase = 'inbound'; this.pt = 0; this.inb = { p: inb, got: true, x: I.x, z: I.z, t: 0, made: true }; this.give(inb, 'inb'); this.spread(); this.setPoss(T, 24, true); this.emit('warp');
+  }
   endQuarter() {
     this.byQ[0].push(this.score[0]); this.byQ[1].push(this.score[1]); this.emit('buzzer');
     const last = this.q >= 4, tie = this.score[0] === this.score[1];
     if (last && !tie) return this.finish();
-    this.phase = 'break'; this.pt = 0; this.dropBall(); this.ball.st = 'dead'; for (const p of this.players) if (!p.y) p.act = null; this.emit('qend', { q: this.q });
+    this.toReq = null; this.phase = 'break'; this.pt = 0; this.dropBall(); this.ball.st = 'dead'; for (const p of this.players) if (!p.y) p.act = null; this.emit('qend', { q: this.q });
   }
   finish() { this.phase = 'over'; this.pt = 0; this.over = true; this.ball.shot = null; if (this.ball.holder) this.dropBall(); const w = this.score[0] > this.score[1] ? 0 : 1; this.players.forEach(p => { if (!p.y) p.act = { n: p.team === w ? 'cele' : 'sad', t: 0, d: 99, v: p.id % 3 }; }); this.emit('over', { winner: w }); }
   nextQuarter() {
-    this.q++; if (this.q === 3) this.side *= -1; this.clock = this.q > 4 ? Math.max(60, this.cfg.qlen / 2) : this.cfg.qlen; this.fouls = [0, 0]; this.arrow ^= 1; const t = this.arrow;
+    this.q++; if (this.q === 3) { this.side *= -1; this.to = [3, 3]; } else if (this.q > 4) this.to = [1, 1]; this.clock = this.q > 4 ? Math.max(60, this.cfg.qlen / 2) : this.cfg.qlen; this.fouls = [0, 0]; this.arrow ^= 1; const t = this.arrow;
     this.players.forEach(p => { p.st = Math.min(1, p.st + .45); }); this.emit('qstart', { q: this.q }); this.setupInbound({ team: t, x: 9, z: 0 });
   }
 
@@ -201,7 +227,7 @@ export class Sim {
   // ----------------------------------------------------------------- passo
   step(userCmd) {
     this.ev = []; this.t += DT; this.pt += DT; const P = this.players, b = this.ball;
-    for (const p of P) { p.cmd = p === this.user && !p.auto ? (userCmd || NOCMD) : think(this, p, DT); if (p.cool > 0) p.cool -= DT; }
+    for (const p of P) { p.cmd = p === this.user && !p.auto && this.phase !== 'timeout' ? (userCmd || NOCMD) : think(this, p, DT); if (p.cool > 0) p.cool -= DT; }
     const U = this.user, uc = U && U.cmd; if (uc && uc.screen && this.holder === U && !this.screen && this.phase === 'live') { const m = this.mates(U).sort((x, y) => y.r.str - x.r.str || hyp(x.x - U.x, x.z - U.z) - hyp(y.x - U.x, y.z - U.z))[0]; if (m) { this.screen = { by: m, for: U, side: -U.hand, t: 0 }; this.scrT = this.t; this.emit('screen', { pid: m.id }); } } if (this.screen && this.holder !== this.screen.for) this.screen = null;
     this.phaseStep(); for (const p of P) this.playerStep(p); this.collide(); this.ballStep(); this.rules();
     return this.ev;
@@ -216,14 +242,15 @@ export class Sim {
     } else if (this.phase === 'check') { const k = this.ck; if (this.pt > .75 && b.holder === k.d && !k.d.act) this.startPass(k.d, k.a);
     } else if (this.phase === 'dead') {
       if (this.uno && this.pt < 4 && this.players.some(p => p.y > 0 || (p.act && p.act.kind === 'fin'))) this.pt = Math.min(this.pt, 1.1); // si aspetta che chi schiaccia torni a terra
-      if (this.pt > 1.15 && !this.next.cut) { this.next.cut = 1; this.emit('cut'); }
+      if (this.toReq && !this.next.cut && this.pt > 1.0) { if (this.pt > 3 || !this.players.some(p => p.y > 0)) this.startTO(this.next); return; } if (this.pt > 1.15 && !this.next.cut) { this.next.cut = 1; this.emit('cut'); }
       if (this.pt > 1.45) { const n = this.next; if (this.uno) this.setupCheck(n.team); else if (n.ft) this.setFT(n.ft, n.n); else this.setupInbound(n); }
     } else if (this.phase === 'made') {
-      const I = this.inb; I.t += DT; const p = I.p, dB = hyp(b.x - p.x, b.z - p.z);
+      const I = this.inb; I.t += DT; const p = I.p, dB = hyp(b.x - p.x, b.z - p.z); if (this.toReq && (this.toReq.team === p.team || I.ft) && I.t < 5) { if (I.t > 1.1 && !this.players.some(q => q.y > 0 || (q.act && q.act.kind === 'fin'))) this.startTO({ I: { p, x: I.x, z: I.z } }); return; }
       if ((I.t > .55 && dB < .75 && b.y < 1.6) || I.t > 2.4) { if (dB > 1.4) { b.x = p.x; b.z = p.z; b.y = 1; } this.give(p); p.act = null; I.got = true; this.phase = 'inbound'; this.pt = 0; }
     } else if (this.phase === 'ft') {
       const f = this.ftq; if (f.wait > 0) { f.wait -= DT; if (f.wait <= 0) { Object.assign(b, { vx: 0, vy: 0, vz: 0 }); this.place(f.p, f.p.x, f.p.z, f.p.yaw); b.x = f.p.x; b.y = 1.2; b.z = f.p.z; this.give(f.p); f.p.act = null; this.pt = 0; } }
-    } else if (this.phase === 'break') { if (this.pt > 5) this.nextQuarter(); }
+    } else if (this.phase === 'timeout') this.timeoutStep();
+    else if (this.phase === 'break') { if (this.pt > 5) this.nextQuarter(); }
   }
   playerStep(p) {
     const c = p.cmd, b = this.ball, has = b.holder === p, live = this.phase === 'live', D = p.user || !this.user || p.team === this.user.team ? 1 : this.D.speed; let a = p.act;
@@ -391,7 +418,7 @@ export class Sim {
     if (sh && sh.ft) { this.score[team]++; p.stats.pts++; p.stats.ftm++; p.stats.fta++; this.emit('score', { team, pts: 1, pid: p.id, ft: true }); sh.res = true; return; }
     if (this.uno) pts = sh && sh.three ? 2 : 1; else if (sh && sh.three) pts = 3; this.score[team] += pts; p.stats.pts += pts; p.stats.fgm++; p.stats.fga++; if (sh && sh.three) { p.stats.tpm++; p.stats.tpa++; }
     if (this.assist.p && this.assist.p !== p && this.assist.p.team === team && this.assist.to === p && this.t - this.assist.t < 5) { this.assist.p.stats.ast++; }
-    this.emit('score', { team, pts, three: !!(sh && sh.three), pid: p.id, kind: sh ? sh.type : 'tap', style: sh && sh.style, clean: sh && !sh.hit, foul: !!(sh && sh.foul), ast: this.assist.p && this.assist.to === p && this.t - this.assist.t < 5 ? this.assist.p.id : -1 }); this.assist = { p: null, t: -9 };
+    this.emit('score', { team, pts, three: !!(sh && sh.three), pid: p.id, kind: sh ? sh.type : 'tap', style: sh && sh.style, clean: sh && !sh.hit, foul: !!(sh && sh.foul), ast: this.assist.p && this.assist.to === p && this.t - this.assist.t < 5 ? this.assist.p.id : -1 }); this.assist = { p: null, t: -9 }; { const R = this.run; if (R.t === team) R.n += pts; else this.run = { t: team, n: pts }; const v = team ^ 1; if (this.run.n >= 7 && this.to[v] > 0 && !this.toReq && (v || !this.user) && this.rnd() < .6) { this.askTO(v); this.run.n = 0; } } // chi subisce un parziale si ferma a ragionare
     const win = this.cfg.mode === 'punti' && this.score[team] >= this.cfg.target; const foul = sh && sh.foul; b.shot = null; b.st = 'loose'; if (win) return this.finish();
     if (this.uno) { if (this.score[team] >= this.cfg.target && this.score[team] - this.score[team ^ 1] >= 2) return this.finish(); if (foul) this.emit('msg', { text: 'Canestro e fallo!', team }); this.phase = 'dead'; this.pt = 0; this.next = { team }; return; } // chi segna tiene palla
     if (this.clock <= 0 && this.cfg.mode === 'quarti') return;
@@ -428,7 +455,7 @@ export class Sim {
     // fuori
     if (!b.holder && b.st !== 'dead' && (b.out || (b.y <= BALL_R + .02 && (Math.abs(b.x) > C.HW + BALL_R * .3 || b.z > C.HL + BALL_R * .3 || b.z < this.z0 - BALL_R * .3)) || Math.abs(b.x) > C.HW + 3 || b.z > C.HL + 3 || b.z < this.z0 - 3)) { if (b.shot) { this.missDone(b.shot); if (this.phase !== 'live') return; } const T = b.last ^ 1; if (b.lastP && b.lastP.team === this.poss && !b.reb) b.lastP.stats.to++; this.dead(T, b.x >= 0 ? 9 : -9, b.z, 'Palla fuori', { sc: T === this.poss ? Math.max(this.sc, 1) : 24 }); }
   }
-  afterFT(team) { const s = this.dir(team), T = team ^ 1, P = this.players.filter(q => q.team === T && !q.user), hz = s * C.HOOP; const inb = P.sort((a, c) => hyp(a.x, a.z - hz) - hyp(c.x, c.z - hz))[0]; this.phase = 'made'; this.pt = 0; this.setPoss(T, 24, true); this.inb = { p: inb, got: false, x: 1.5, z: s * (C.HL + .45), t: 0, made: true }; }
+  afterFT(team) { const s = this.dir(team), T = team ^ 1, P = this.players.filter(q => q.team === T && !q.user), hz = s * C.HOOP; const inb = P.sort((a, c) => hyp(a.x, a.z - hz) - hyp(c.x, c.z - hz))[0]; this.phase = 'made'; this.pt = 0; this.setPoss(T, 24, true); this.inb = { p: inb, got: false, x: 1.5, z: s * (C.HL + .45), t: 0, made: true, ft: true }; }
   caught(q) { const b = this.ball, f = b.from, same = f.team === q.team; this.give(q); if (same) { this.assist = { p: f, to: q, t: this.t }; if (this.poss !== q.team) this.setPoss(q.team, 24); } else this.setPoss(q.team, 24); this.emit('catch', { pid: q.id }); }
   tryGrab(rim) {
     const b = this.ball; let best = null, bs = 1e9; for (const q of this.players) {
