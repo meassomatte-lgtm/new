@@ -13,7 +13,7 @@ function lane(S, x0, z0, x1, z1, opp, from = .1) { let m = 9; const dx = x1 - x0
 export function think(S, p, dt) {
   const c = cmd0(), b = S.ball, A = p.ai, h = b.holder; A.t -= dt;
   if (S.phase === 'ft') return ftThink(S, p, c);
-  if (S.phase === 'timeout') { if (S.tout && S.tout.st > 1) { const [x, z] = S.huddle(p); go(c, p, x, z, { slow: 1.1, stop: .16 }); } return c; }
+  if (S.phase === 'timeout') { if (S.tout && S.tout.st > 1) { const [x, z, cx, cz] = S.huddle(p); go(c, p, x, z, { slow: 1.1, stop: .16 }); c.look = Math.atan2(cx + .25 - p.x, cz - p.z); } return c; }
   if (S.phase === 'over' || S.phase === 'tip' || S.phase === 'check' || S.phase === 'dead' || S.phase === 'break') return c;
   if (S.inb && S.inb.p === p && (S.phase === 'made' || S.phase === 'inbound')) {
     if (S.phase === 'made') { if (S.inb.t > .5) go(c, p, clamp(b.x, -3, 3), b.z, { spr: true, stop: .3 }); } else if (S.inb.made) go(c, p, S.inb.x, S.inb.z, { slow: .7, stop: .12, spr: true }); return c;

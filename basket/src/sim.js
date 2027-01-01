@@ -89,12 +89,12 @@ export class Sim {
   /** Posto di p nel cerchio davanti alla propria panchina: [x, z, centro x, centro z]. */
   huddle(p) { const i = p.user ? 0 : 1 + this.mates(p).filter(q => q.id < p.id && !q.user).length - (this.user && this.user.team === p.team ? 0 : 1), cx = -(C.HW - 1.7), cz = p.team ? -7.4 : 7.4, a = [Math.PI, 1.02, -1.02][i % 3]; return [cx + Math.cos(a) * .78, cz + Math.sin(a) * .78, cx, cz]; }
   /** Secondi che mancano alla ripresa. */
-  get toLeft() { return this.phase === 'timeout' ? Math.max(0, (this.tout.end || 8.6) - this.pt) : 0; }
+  get toLeft() { return this.phase === 'timeout' ? Math.max(0, (this.tout.end || 9.9) - this.pt) : 0; }
   skipTO() { const T = this.tout; if (this.phase === 'timeout' && T.st === 2 && this.pt > 2.9 && !T.end) { T.end = this.pt + .32; T.st = 3; this.emit('cut'); } }
   timeoutStep() {
     const T = this.tout, b = this.ball; if (!T.st && this.pt > 1.75) { T.st = 1; this.emit('cut'); }
     else if (T.st === 1 && this.pt > 2.05) { T.st = 2; for (const p of this.players) { const [x, z, cx, cz] = this.huddle(p), k = 2.1; this.place(p, cx + (x - cx) * k, cz + (z - cz) * k, Math.atan2(cx - x, cz - z)); } Object.assign(b, { st: 'dead', holder: null, shot: null, x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0 }); this.emit('huddle', { team: T.team }); }
-    else if (T.st === 2 && this.pt > 8.3) { T.st = 3; T.end = 8.62; this.emit('cut'); }
+    else if (T.st === 2 && this.pt > 9.55) { T.st = 3; T.end = 9.87; this.emit('cut'); }
     else if (T.st === 3 && this.pt > T.end) { const n = T.next; this.tout = null; this.players.forEach(p => { p.st = Math.min(1, p.st + .4); }); this.emit('toend', { team: T.team }); if (n.I) this.setupBase(n.I); else if (n.ft) this.setFT(n.ft, n.n); else this.setupInbound(n); }
   }
   /** Rimessa dal fondo a giocatori gia' schierati, dopo un time out chiesto su canestro subito. */

@@ -51,6 +51,7 @@ export class Animator {
     if (an === 'stag') { const w = 1 - ss(at, a.d * .5, a.d); T.sp = -.20 * w; T.pitch = -.16 * w; T.roll = (a.dx * cy - a.dz * sy) * -.22 * w; T.drop = .16; T.width = .22; T.rate = 14; }
     if (an === 'screen') { T.drop = .09; T.width = .27; T.sp = .06; }
     if (an === 'cele') { T.drop = .02 + .05 * Math.abs(Math.sin(this.t * 5)); T.sp = -.05; } if (an === 'sad') { T.sp = .22; T.drop = .02; }
+    const par = !a && !air && ctx.par; if (par) { /* time out: in cerchio, chinati verso il centro */ const q = 1 - ss(v, .4, 1.4), b = Math.sin(this.t * 5.1) * .5 + Math.sin(this.t * 3.3 + 1) * .5; T.width = lerp(T.width, par.stanco ? .20 : .155, q); T.sp = lerp(T.sp, par.su ? -.04 : par.mani ? .30 : par.parla ? .15 + .05 * b : par.stanco ? .52 : .12, q); T.drop = lerp(T.drop, par.su ? .02 + .05 * Math.abs(Math.sin(par.t * 9)) : par.mani ? .09 : par.stanco ? .15 : .03, q); T.sy = par.parla ? .10 * Math.sin(this.t * 2.3) : par.mani ? .22 * q : 0; T.sr = par.parla ? .03 * b : 0; T.rate = 8; }
     let fall = 0; if (an === 'fall') { fall = ss(at, 0, .30) * (1 - ss(at, 1.05, a.d)); T.rate = 16; }
     const D = (n, r = T.rate) => { spr(k, n, T[n], r * 1.65, dt); }; for (const n of ['drop', 'sp', 'pitch', 'roll', 'width', 'sy', 'sr', 'hx', 'hz']) D(n);
     // molla di atterraggio
@@ -93,7 +94,7 @@ export class Animator {
     { k.up ??= 0; const m = this.mn > 8 ? 0 : this.mn; this.mn = 9; spr(k, 'up', air && an === 'catch' && a.tl !== undefined ? clamp(k.up + m + .04, 0, .15) * (1 - ss(at, a.tl * .4, a.tl * .9)) : air && a && a.kind === 'fin' ? (a.done ? (p.hang > 0 && this.gd !== undefined ? clamp(k.up + this.gd, -.5, .42) : 0) : clamp(k.up + m + .05, 0, .50)) : 0, a && a.kind === 'fin' && !a.done ? 36 : p.hang > 0 ? 17 : 9, dt); this.gd = undefined; P.hip.y += k.up; if (air) for (const s of ['L', 'R']) P.foot[s].p.y = Math.max(P.foot[s].p.y + k.up * k.air, -p.y / S); }
     // ---------------------------------------------------------- sguardo
     const lk = ctx.look; if (lk) { W2M(lk[0], lk[1], lk[2], tmp); const hyw = clamp(Math.atan2(tmp.x, tmp.z), -1.25, 1.25), hd = Math.hypot(tmp.x, tmp.z); T.hy = hyw - (P.sy * .8 + k.hyaw - tw * .2); T.hp = clamp(-Math.atan2(tmp.y - 1.75, Math.max(hd, .3)), -.75, .6) - hipP * .8 - P.sp * .55; } else { T.hy = 0; T.hp = 0; }
-    if (an === 'sad') T.hp = .45; if (an === 'cele') T.hp = -.25; spr(k, 'hy', clamp(T.hy, -1.1, 1.1), 13, dt); spr(k, 'hp', T.hp, 13, dt); P.hy = k.hy; P.hp = k.hp; P.hr = -k.roll * .4;
+    if (par && lk && !par.su && !par.mani) { const c = (this.t * .42 + par.i * .37) % 1; T.hp += par.parla ? .05 * Math.sin(this.t * 6.5) : .13 * Math.max(0, Math.sin(c * 31)) * (c < .42 ? 1 : 0); /* chi ascolta ogni tanto annuisce */ } if (an === 'sad') T.hp = .45; if (an === 'cele') T.hp = -.25; spr(k, 'hy', clamp(T.hy, -1.1, 1.1), 13, dt); spr(k, 'hp', T.hp, 13, dt); P.hy = k.hy; P.hp = k.hp; P.hr = -k.roll * .4;
     R.torso();
     // ---------------------------------------------------------- mani
     this.hands(dt, p, ball, ctx, { a, an, at, M, u, H0, v, run, st, ph, air, fall, vf }, W2M); R.dt = this.rs ? -1 : dt; const uL = R.P.uarmL.y, uR = R.P.uarmR.y; R.limbs(); this.h.L.cr = R.P.uarmL.y - uL; this.h.R.cr = R.P.uarmR.y - uR; /* quanto sale la spalla quando il braccio e' in alto */
@@ -176,6 +177,17 @@ export class Animator {
       if (an === 'stag') { t.set(sg * L * .72, -L * (.15 + (s === 'L' ? .1 : 0)), L * .25); pole.set(sg * .3, -.8, -.5); rate = 12; curl = .2; }
       if (an === 'cele') { const b = Math.sin(this.t * 9 + sg); if (a.v === 0) { t.set(sg * .16, L * .92, L * .10 + b * .03); curl = .9; } else if (a.v === 1) { s === 'R' ? t.set(-.02, -L * .05 + Math.abs(b) * .16, L * .42) : t.set(sg * .1, -L * .8, .05); curl = 1; } else { t.set(sg * L * .80, L * .28 + b * .04, L * .1); curl = .1; } }
       if (an === 'sad') { t.set(sg * .05, -L * .60, -.0); pole.set(sg, -.05, -.3); curl = .3; }
+      if (!a && !air && ctx.par) { // time out: gesti di chi parla, mani sui fianchi o sulle ginocchia di chi ascolta, poi tutte al centro
+        const q = ctx.par, m = Math.sin(this.t * 6.3), n = Math.sin(this.t * 3.7 + 1), d = s === 'R', g = this._q ||= { p: V(), n: V(), f: V(), r: 9 }, H = P.hip;
+        const fianco = () => { g.p.set(H.x + sg * .225, H.y + .085, H.z - .055); g.n.set(-sg, -.12, .10).normalize(); g.f.set(-sg * .10, -.42, .9).normalize(); gp = g; pole.set(sg, -.1, -.55); curl = .42; };
+        if (v > .45) { /* sta ancora arrivando */ }
+        else if (q.su) { d ? t.set(-.02, L * .93, L * .22) : t.set(.16, -L * .10 + m * .03, L * .42); pole.set(sg * .7, -.5, -.3); curl = .95; roll = -.6; rate = 17; }
+        else if (q.mani) { if (d) { /* palmo in giu', una sull'altra */ W2M(q.c[0], q.c[1], q.c[2], g.p); g.f.set(g.p.x - sh.x, 0, g.p.z - sh.z).normalize(); g.n.set(0, -1, 0); g.p.addScaledVector(g.f, -R.arm.R.palm); const l = V3.copy(g.p).sub(sh).length(); if (l > L * .975) g.p.sub(sh).multiplyScalar(L * .975 / l).add(sh); gp = g; pole.set(-.8, -.6, -.2); curl = .08; } else fianco(); }
+        else if (q.parla) { rate = 11; roll = -.7; curl = .2; pole.set(sg * .8, -.9, -.2); if (q.gesto === 0) t.set(sg * (.10 + .04 * n), -L * (.40 - .09 * m), L * (.60 + .05 * n)); else if (q.gesto === 1) { if (d) { t.set(.02 + .05 * n, -L * (.10 - .05 * m), L * .86); curl = .5; roll = -1.1; } else fianco(); } else d ? t.set(.10, -L * (.28 - .13 * m), L * .56) : t.set(-.06, -L * .50, L * .52); }
+        else if (q.stanco) { /* appena sopra il ginocchio */ const F = P.foot[s].p, l = R.legLen * .5, dy = H.y - F.y - .06, k = Math.sqrt(Math.max(.004, l * l - dy * dy * .25)); g.p.set(lerp(H.x + sg * .10, F.x, .42) + sg * .01, F.y + .06 + dy * .60, lerp(H.z, F.z, .45) + k * .80 + .075); g.n.set(0, -.62, -.78).normalize(); g.f.set(-sg * .30, -.74, .60).normalize(); gp = g; pole.set(sg, .05, -.25); curl = .40; }
+        else fianco();
+        if (gp) { t.copy(gp.p).sub(sh); abs = true; }
+      }
       // --- mani sulla palla
       if (has || post || (fin && (at < a.rel + .5 || p.hang > 0 || (an === 'dunk' && air)))) {
         if (a && a.kind === 'shot') {
@@ -217,9 +229,9 @@ export class Animator {
       if (on) { const n = V3.set(...c).normalize(); if (!h.c) { h.c = n.clone(); h.cv = V(); h.g = V(...fp).normalize(); h.gv = V(); } if (h.w < .02) { h.c.copy(n); h.cv.set(0, 0, 0); h.g.set(...fp).normalize(); h.gv.set(0, 0, 0); } spr3(h.c, h.cv, n, 34, dt); h.c.normalize(); spr3(h.g, h.gv, V3.set(...fp).normalize(), 34, dt); }
       spr3(h.p, h.v, t, Math.min(rate * 1.6, 40), dt); spr(h, 'w', on ? w : 0, on ? (h.full ? 42 : 27) : 24, dt); h.full = on && (h.full || h.w > .97); h.w = clamp(h.w, 0, 1); spr3(h.pole, h.polev, pole.normalize(), 20, dt); spr(h, 'curl', on ? .30 : curl, 22, dt); spr(h, 'roll', roll, 17, dt);
       let ow = 0; o.p.copy(h.p); { const rx = o.p.x - sh.x, ry = o.p.y - sh.y, rz = o.p.z - sh.z, g = L * L * .165 - rx * rx - ry * ry - rz * rz, e = L * L * .07, q = (g + Math.sqrt(g * g + e * e)) * .5; o.p.z += (Math.sqrt(rz * rz + q) - Math.sqrt(rz * rz + 1e-5)) * ss(rz, -.35 * L, .05 * L); } if (on) { const n = V3.copy(h.c).negate(), f = V2b.copy(h.g); f.addScaledVector(n, -f.dot(n)).normalize(); tmp.copy(vb).addScaledVector(h.c, rb + .016).addScaledVector(f, -R.arm[s].palm); this.miss = tmp.distanceTo(sh) - L; this.mn = Math.min(this.mn, this.miss); const q = h.w * (1 - ss(this.miss, .16, .52)); o.p.lerp(tmp, q); ow = q; spr3(h.n, h.nv, n, h.ow < .05 ? 400 : 60, dt); spr3(h.f, h.fv, f, h.ow < .05 ? 400 : 60, dt); }
-      if (gp) { h.gr ??= 0; spr(h, 'gr', 1, 38, dt); o.p.lerp(gp.p, h.gr); ow = 1; spr3(h.n, h.nv, gp.n, 60, dt); spr3(h.f, h.fv, gp.f, 60, dt); }
+      if (gp) { h.gr ??= 0; spr(h, 'gr', 1, gp.r || 38, dt); o.p.lerp(gp.p, h.gr); ow = 1; spr3(h.n, h.nv, gp.n, 60, dt); spr3(h.f, h.fv, gp.f, 60, dt); }
       if (s === 'R' && post && this.snap > 0) { ow = this.snap * .9; spr3(h.n, h.nv, V3.set(0, -.85, -.5), 36, dt); spr3(h.f, h.fv, V3.set(0, -.45, .9), 36, dt); }
-      spr(h, 'ow', ow, 38, dt); h.ow = clamp(h.ow, 0, 1); o.pole.copy(h.pole); o.curl = h.curl; o.roll = h.roll; o.o = h.ow; o.n.copy(h.n); o.f.copy(h.f);
+      spr(h, 'ow', ow, gp && gp.r || 38, dt); h.ow = clamp(h.ow, 0, 1); o.pole.copy(h.pole); o.curl = h.curl; o.roll = h.roll; o.o = h.ow; o.n.copy(h.n); o.f.copy(h.f);
       if (dt > 0 && !this.rs) { // il braccio e' veloce ma umano: niente mano che si teletrasporta o che scavalca la spalla in un fotogramma
         const hold = on || gp, da = V3.copy(h.out).sub(sh), db = V4.copy(o.p).sub(sh), la = da.length(), lb = db.length(); if (la > .05 && lb > .05) { da.divideScalar(la); db.divideScalar(lb); const g = da.angleTo(db), m = (hold ? 32 : 24) * dt; if (g > m && g < 3.1) { db.lerpVectors(da.clone().multiplyScalar(Math.sin(g - m)), db.clone().multiplyScalar(Math.sin(m)), .5).normalize(); o.p.copy(sh).addScaledVector(db, lb); } }
         V3.copy(o.p).sub(h.out); const l = V3.length(), m = (hold ? 24 : 15) * dt; if (l > m) o.p.copy(h.out).addScaledVector(V3, m / l);
