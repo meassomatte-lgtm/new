@@ -27,6 +27,7 @@ export class Gara {
   arriva(m) { this.posta.push(m); if (Number.isFinite(m.m)) { const a = m.m + m.t + m.c.length; if (a < 0) return; this.marg.push([m.m, this.aggs[a & GIRO] ?? this.agg]); if (this.marg.length > 45) this.marg.shift(); } }
   /** Quanto tempo di gioco far passare. Si accelera o si rallenta di un soffio, in modo che i comandi arrivino alla stanza appena prima di servire. */
   avanza(dt, ora) {
+    const vero = (ora - (this.prima ?? ora)) / 1000; this.prima = ora; if (dt > .099 && vero > dt) dt = Math.min(vero, .3); /* sotto i dieci fotogrammi al secondo la grafica rallenta, la partita no: l'altra persona non aspetta */
     if (this.fase === 'ferma') return 0; if (this.fase === 'via') { if (ora < this.parte) return 0; this.fase = 'corre'; const k = Math.round((ora - this.parte) * .06); if (k > 5) this.salta(k); return dt; } if (this.finita) return dt;
     const att = this.posta.reduce((s, m) => s + m.c.length, 0); if (this.n - this.cn - att > LUNGO) { this.muta += dt; return 0; } this.muta = 0;
     if (this.marg.length < 4) return dt; const L = this.marg.map(([m, a]) => m - a + this.agg).sort((a, b) => a - b), low = L[Math.min(3, L.length >> 2)], ult = this.marg.slice(-5).reduce((v, [m, a]) => Math.max(v, m - a + this.agg), -1e9); /* un singhiozzo della linea non conta: si salta avanti solo se si resta indietro davvero */

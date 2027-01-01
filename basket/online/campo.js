@@ -8,7 +8,7 @@ export class Campo {
   /** Comandi del giocatore i per i passi n0, n0+1, ... */
   ricevi(i, n0, L) {
     const g = this.g[i]; if (!Number.isInteger(n0) || n0 < 0 || !Array.isArray(L) || L.length > 12) return;
-    L.forEach((a, j) => { a = valido(a, this.g.length); const n = n0 + j; if (!a || n >= this.n + AVANTI) return; if (n > g.arr) g.arr = n; if (n >= this.n) g.q.set(n, a); else { /* in ritardo: una mossa o una palla rubata non va persa */ if (unaVolta(a)) g.resto = a; if (!g.q.size) g.ult = seguita(a); } });
+    L.forEach((a, j) => { a = valido(a, this.g.length); const n = n0 + j; if (!a || n >= this.n + AVANTI) return; g.vuoti = 0; /* anche se arriva tardi, chi gioca c'e': non e' un posto vuoto */ if (n > g.arr) g.arr = n; if (n >= this.n) g.q.set(n, a); else { /* in ritardo: una mossa o una palla rubata non va persa */ if (unaVolta(a)) g.resto = a; if (!g.q.size) g.ult = seguita(a); } });
   }
   /** Manda avanti il gioco di due passi e racconta che cosa e' successo. */
   avanti() {
