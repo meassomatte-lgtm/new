@@ -165,7 +165,7 @@ export class Animator {
       const swing = V4.copy(t);
       if (p.stance) { const on = ctx.onBall, up = on ? (s === 'R') : false; t.set(sg * (up ? .12 : on ? .30 : .36), up ? -.02 : -L * .52, L * (up ? .62 : .52)); t.y += Math.sin(this.t * 7 + sg) * .02; pole.set(sg, -.7, -.35); curl = .12; roll = -1.3; }
       else if (ctx.open) { t.set(-sg * .02, -L * .22, L * .62); pole.set(sg * .8, -.8, -.2); curl = .15; roll = -.9; }
-      if (ctx.recv > 0 && !a) { W2M(ball.x, ball.y, ball.z, V3).sub(sh); V3.x += sg * .13; V3.y = clamp(V3.y, -L * .4, L * .5); V3.clampLength(0, L * lerp(.62, .92, ctx.recv)); t.lerp(V3, ctx.recv); pole.set(sg * .9, -.7, -.1); curl = .12; roll = -1.0; rate = 15; }
+      if (ctx.recv > 0 && !a) { W2M(ball.x, ball.y, ball.z, V3).sub(sh); V3.x += sg * .13; V3.y = clamp(V3.y, -L * .4, L * .5); V3.clampLength(0, L * lerp(.62, .97, ss(ctx.recv, .2, .9))); t.lerp(V3, ctx.recv); pole.set(sg * .9, -.7, -.1); curl = .12; roll = -1.0; rate = lerp(15, 24, ctx.recv); }
       if (an === 'screen') { t.set(-sg * .16, -L * .42, L * .30); pole.set(sg, -.5, .3); curl = .8; }
       if (an === 'contest') { t.set(sg * .04, s === 'R' ? L * .93 : -L * .3, s === 'R' ? L * .22 : L * .55); curl = .08; rate = 12.5; roll = -1.2; }
       if ((an === 'jump' && a.reb) || (ctx.rch > 0 && !a)) { /* rimbalzo: mani pronte all'altezza delle spalle, poi su tutte e due verso la palla, una per lato */

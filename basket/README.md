@@ -15,6 +15,7 @@ npx serve .        # poi /basket/
 - `tools/`: script che generano corpi e pubblico. Servono solo per rifare i file in `assets/`.
 
 - `src/campetto.js`: il campetto di strada. Si carica solo quando serve; `App.venue()` in `main.js` passa da un campo all'altro. `tools/build_campetto.py` rifà asfalto, cielo e texture. `src/palla.js`: la palla.
+- `src/barra.js`: la barra del tiro (capsula dal rosso al verde, staffe sulla zona giusta, freccia, scintille sul tiro perfetto). La zona verde segue la finestra calcolata dal motore.
 - `src/grido.js` e `src/gridi.js`: le grafiche animate di squadra (tripla, schiacciata, stoppata, time out). `tools/build_gridi.py` le ricava dai disegni delle dieci squadre: un foglio per squadra in `assets/gridi/`. Si spengono da Impostazioni.
 - Scarpe: `tools/build_scarpe.py` costruisce il modello e le sue texture (`assets/scarpa_*.webp`, le versioni `_m` sono per telefono e grafica leggera); `build_characters.py` lo adatta a ogni corporatura. I colori li mette il gioco.
 

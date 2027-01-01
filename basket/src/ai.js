@@ -19,7 +19,7 @@ export function think(S, p, dt) {
     if (S.phase === 'made') { if (S.inb.t > .5) go(c, p, clamp(b.x, -3, 3), b.z, { spr: true, stop: .3 }); } else if (S.inb.made) go(c, p, S.inb.x, S.inb.z, { slow: .7, stop: .12, spr: true }); return c;
   }
   // --- palla vagante, passaggio in arrivo, rimbalzo
-  if (b.st === 'pass') { if (b.to === p) { const T = Math.max(.05, b.T - b.pt), tx = b.x + b.vx * T, tz = b.z + b.vz * T; go(c, p, tx, tz, { full: true, stop: .12, spr: hyp(tx - p.x, tz - p.z) > 1.5 }); c.look = Math.atan2(b.x - p.x, b.z - p.z); return c; } }
+  if (b.st === 'pass') { if (b.to === p) { const T = Math.max(.05, b.T - b.pt), l = hyp(b.vx, b.vz) || 1, o = Math.min(.44, hyp(b.x - p.x, b.z - p.z) * .8) / l, tx = b.x + b.vx * T + b.vx * o, tz = b.z + b.vz * T + b.vz * o; /* dietro al punto d'arrivo: la palla si prende davanti al petto */ go(c, p, tx, tz, { full: true, stop: .12, spr: hyp(tx - p.x, tz - p.z) > 1.5 }); c.look = Math.atan2(b.x - p.x, b.z - p.z); return c; } }
   if (S.phase === 'live' && (b.st === 'loose' || (b.st === 'shot' && b.shot && (b.shot.t > .30)))) return loose(S, p, c);
   const off = S.poss === p.team;
   if (h === p) return handler(S, p, c, dt);
