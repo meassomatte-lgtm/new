@@ -6,7 +6,7 @@ Gioco di basket 3D nel browser contro i bot: 3 contro 3 a tutto campo nel palazz
 npx serve .        # poi /basket/
 ```
 
-- `src/sim.js`, `ai.js`, `moves.js`, `ball.js`: regole, bot, palleggi e fisica della palla, a 60 passi al secondo e senza grafica. È la parte pensata per girare un domani anche su un server, per l'online.
+- `src/sim.js`, `ai.js`, `moves.js`, `ball.js`: regole, bot, palleggi e fisica della palla, a 60 passi al secondo e senza grafica. È la stessa parte che gira sul server nelle partite online.
 - `src/anim.js`, `rig.js`, `characters.js`: corpi, volti, divise e movimenti.
 - `src/arena.js`, `gfx.js`: palazzetto, pubblico, luci e livelli di grafica.
 - `src/game.js`, `hud.js`, `ui.js`, `input.js`, `audio.js`, `main.js`: partita, telecamera, menu, comandi e suoni.
@@ -39,6 +39,24 @@ Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi seg
 - `assets/audio/fx.mp3` e `crowd.mp3` contengono tutti gli effetti in fila; `src/sounds.js` dice dove comincia e quanto dura ognuno, contando dal segnale di allineamento in testa al file.
 - `src/audio.js` ha quattro canali (musica, tifo, effetti, speaker) più il volume generale. Per aggiungere un brano: metti l'mp3 in `assets/audio` e una riga in `TRACKS`, con inizio e fine del tratto da ripetere.
 - Speaker: le voci stanno in `assets/voci/` e l'elenco è `VOCI` in `src/audio.js`. Per aggiungerne una basta un mp3 e una riga. Ha un volume suo nel menu Audio.
+
+## Online: uno contro uno con link di invito
+
+Indirizzo: `https://palasport.palasport.workers.dev`. Dal menu, "Sfida online" crea una stanza con un link `/s/` seguito da 6 lettere e numeri; chi lo apre entra nella stanza, al massimo due persone. Un solo Worker di Cloudflare consegna il gioco e tiene le stanze (un Durable Object per codice), tutto nel piano gratuito. Non salva niente.
+
+- `online/worker.js`: le pagine, l'anteprima del link e la stanza (ci si aspetta, si carica, si gioca, pausa se manca qualcuno, rivincita). Il posto resta 90 secondi durante una partita; dopo 20 minuti di inattività la stanza si chiude.
+- `online/campo.js`: la partita vera. Gira sul server con lo stesso motore del gioco (`src/sim.js`), quindi il punteggio lo decide il server e non i dispositivi.
+- `src/stato.js`: quello che server e gioco condividono: comandi, copia e invio dello stato, squadre a specchio (ognuno si vede in casa).
+- `src/gara.js`: sul dispositivo. I propri comandi si vedono subito, poi arrivano quelli confermati dal server e le differenze vengono corrette poco alla volta.
+- `src/online.js`: il collegamento con la stanza, il rientro se cade la linea, l'invito. Le stanze si accendono solo dove la pagina ha `<meta name="stanze">`; altrove il menu rimanda alla versione online.
+
+Prova sul proprio computer, dalla cartella `basket`:
+
+```bash
+npx wrangler dev -c online/wrangler.jsonc
+```
+
+`node online/elenco.mjs` rifà `online/elenco.json`, l'elenco con le impronte dei file da caricare: va rifatto prima di ogni aggiornamento della versione online.
 
 ## Online, stanza di prova
 

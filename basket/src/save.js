@@ -18,8 +18,11 @@ const RULES = {
 function clean(d, s, group) {
   const o = {}, R = RULES[group] || {}; for (const k in d) { const v = s && typeof s === 'object' ? s[k] : undefined; if (d[k] && typeof d[k] === 'object') o[k] = clean(d[k], v, k); else { const w = v === undefined || v === null ? undefined : (R[k] || like(d[k]))(v); o[k] = w === undefined ? d[k] : w; } } return o;
 }
+/** Controlla il giocatore di un'altra persona (o arrivato con un link), come si fa con i salvataggi. */
+export const pulisci = (me) => clean(DEF.me, me, 'me');
 const read = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 export function load() { const s = clean(DEF, read(KEY) || read(BAK) || {}); if (s.cfg.home === s.cfg.away) s.cfg.away = TEAMS.find(t => t.id !== s.cfg.home).id; return s; }
+export function arriva(s, o) { s.me = pulisci(o?.me); const h = RULES.cfg.home(o?.home); if (h) { if (s.cfg.away === h) s.cfg.away = s.cfg.home; s.cfg.home = h; } }
 export function store(s) { try { const t = JSON.stringify(s); localStorage.setItem(KEY, t); return true; } catch { return false; } }
 /** Da chiamare quando il gioco e' partito bene: da qui in poi questa e' la copia di riserva. */
 export function backup(s) { try { localStorage.setItem(BAK, JSON.stringify(s)); } catch { } }
