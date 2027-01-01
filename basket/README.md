@@ -15,6 +15,8 @@ npx serve .        # poi /basket/
 - `tools/`: script che generano corpi e pubblico. Servono solo per rifare i file in `assets/`.
 
 - `src/campetto.js`: il campetto di strada. Si carica solo quando serve; `App.venue()` in `main.js` passa da un campo all'altro. `tools/build_campetto.py` rifà asfalto, cielo e texture. `src/palla.js`: la palla.
+- `src/grido.js` e `src/gridi.js`: le grafiche animate di squadra (tripla, schiacciata, stoppata, time out). `tools/build_gridi.py` le ricava dai disegni delle dieci squadre: un foglio per squadra in `assets/gridi/`. Si spengono da Impostazioni.
+- Scarpe: `tools/build_scarpe.py` costruisce il modello e le sue texture (`assets/scarpa_*.webp`, le versioni `_m` sono per telefono e grafica leggera); `build_characters.py` lo adatta a ogni corporatura. I colori li mette il gioco.
 
 ## Campetto, regole
 
@@ -27,13 +29,15 @@ Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi seg
 ## Audio
 
 - `assets/audio/fx.mp3` e `crowd.mp3` contengono tutti gli effetti in fila; `src/sounds.js` dice dove comincia e quanto dura ognuno, contando dal segnale di allineamento in testa al file.
-- `src/audio.js` ha tre canali (musica, tifo, effetti) più il volume generale. Per aggiungere un brano: metti l'mp3 in `assets/audio` e una riga in `TRACKS`, con inizio e fine del tratto da ripetere.
+- `src/audio.js` ha quattro canali (musica, tifo, effetti, speaker) più il volume generale. Per aggiungere un brano: metti l'mp3 in `assets/audio` e una riga in `TRACKS`, con inizio e fine del tratto da ripetere.
+- Speaker: le voci stanno in `assets/voci/` e l'elenco è `VOCI` in `src/audio.js`. Per aggiungerne una basta un mp3 e una riga. Ha un volume suo nel menu Audio.
 
 ## Crediti
 
 - Corpi, capelli e vestiti di base: [MakeHuman](http://www.makehumancommunity.org/), CC0.
 - [three.js](https://threejs.org/), licenza MIT (`vendor/three.LICENSE`).
 - Caratteri Saira Condensed e Barlow, licenza SIL Open Font License 1.1.
+- Scritte delle grafiche animate: carattere Big Shoulders Display, licenza SIL Open Font License 1.1. Voci dello speaker create con ElevenLabs.
 - Loghi delle squadre forniti dall'autore del progetto. Giocatori, scarpe e palazzetto sono di fantasia.
 - Camminata e corsa: cicli di passo ricavati da registrazioni di persone vere, in `src/gait.js`. Fonti: [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) (creato con fondi NSF EIA-0196217) e The 100STYLE Dataset di Ian Mason, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), entrambi modificati (specchiati, mediati e riassunti in serie di Fourier).
 - Musiche: strumentali originali generati con ElevenLabs Music. Con ElevenLabs sono fatti anche i suoni del campetto (strada, retina di catena, asfalto) e le immagini di palazzi, murale e alberi.
