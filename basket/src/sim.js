@@ -83,7 +83,7 @@ export class Sim {
     if (this.to[team] <= 0) return false; this.toReq = { team }; this.emit('toAsk', { team }); return true;
   }
   startTO(next) {
-    const team = this.toReq.team; this.toReq = null; this.to[team]--; this.run = { t: -1, n: 0 }; this.phase = 'timeout'; this.pt = 0; this.tout = { team, next, st: 0 }; const h = this.ball.holder; if (h) { h.dribbling = false; this.dropBall(); } this.ball.shot = null; for (const p of this.players) if (!p.y) p.act = null; this.emit('timeout', { team, left: this.to[team] });
+    const team = this.toReq.team; this.toReq = null; this.to[team]--; this.run = { t: -1, n: 0 }; this.phase = 'timeout'; this.pt = 0; this.tout = { team, next, st: 0 }; const h = this.ball.holder; if (h) { h.dribbling = false; this.dropBall(); } this.ball.shot = null; for (const p of this.players) if (!p.y && !(p.act && ['fall', 'stag'].includes(p.act.n))) p.act = null; this.emit('timeout', { team, left: this.to[team] });
   }
   /** Posto di p nel cerchio davanti alla propria panchina: [x, z, centro x, centro z]. */
   huddle(p) { const i = p.user ? 0 : 1 + this.mates(p).filter(q => q.id < p.id && !q.user).length - (this.user && this.user.team === p.team ? 0 : 1), cx = -(C.HW - 1.7), cz = p.team ? -7.4 : 7.4, a = [Math.PI, 1.02, -1.02][i % 3]; return [cx + Math.cos(a) * .78, cz + Math.sin(a) * .78, cx, cz]; }

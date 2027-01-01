@@ -14,14 +14,15 @@ async function gunzip(url, onProgress) { // JSON con dentro i dati gzip in base6
 }
 const loadImg = (n) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Immagine mancante: ' + n)); i.src = A + n; });
 
-const TEX = ['skin_light.webp', 'skin_dark.webp', 'head_masks.webp', 'shoe_masks.webp', 'shoe_masks2.webp', 'lashes.webp',
+const TEX = ['skin_light.webp', 'skin_dark.webp', 'head_masks.webp', 'lashes.webp',
   ...['short01', 'short02', 'short03', 'short04', 'afro01', 'ponytail01', 'bob02', 'long01'].map(h => `hair_${h}.webp`),
   ...['001', '006', '009', '012'].map(b => `brow_eyebrow${b}.webp`)];
 
-export async function loadCharacters(onProgress = () => {}) {
-  if (DB) return DB;
-  let n = 0; const tick = () => onProgress(++n / (TEX.length + 1));
-  const [raw, ...imgs] = await Promise.all([gunzip(A + 'players.json', tick), ...TEX.map(t => loadImg(t).then(i => (tick(), i)))]);
+const SHOE_TEX = ['scarpa_graffio', 'scarpa_classica', 'scarpa_n'];   /* le versioni _m sono piccole: telefono e livelli leggeri */
+export async function loadCharacters(onProgress = () => {}, big = false) {
+  if (DB) return DB; const TX = [...TEX, ...SHOE_TEX.map(t => t + (big ? '' : '_m') + '.webp')];
+  let n = 0; const tick = () => onProgress(++n / (TX.length + 1));
+  const [raw, ...imgs] = await Promise.all([gunzip(A + 'players.json', tick), ...TX.map(t => loadImg(t).then(i => (tick(), i)))]);
   const hl = new Uint32Array(raw, 0, 1)[0];
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl)));
   const o = 4 + hl, parts = {};
@@ -31,7 +32,7 @@ export async function loadCharacters(onProgress = () => {}) {
     for (let i = 0; i < q.length; i++) pos[i] = p.lo[i % 3] + q[i] / 65535 * (p.hi[i % 3] - p.lo[i % 3]);
     parts[k] = { n: p.np, pos, ds: p.ds, d: g(Int8Array, p.d), r: p.r ? g(Int8Array, p.r) : null, wi: g(Uint8Array, p.wi), wq: g(Uint8Array, p.wq), pidx: g(Uint16Array, p.pidx), uv: g(Uint16Array, p.uv), idx: g(Uint16Array, p.idx), attr: p.attr ? g(Uint8Array, p.attr) : null };
   }
-  const img = {}; TEX.forEach((t, i) => img[t.replace('.webp', '')] = imgs[i]);
+  const img = {}; TX.forEach((t, i) => img[t.replace(/(_m)?\.webp/, '')] = imgs[i]);
   DB = { ...head, parts, img, tex: {}, boneIndex: Object.fromEntries(head.bones.map((b, i) => [b[0], i])) };
   return DB;
 }
@@ -271,10 +272,18 @@ function clothMat(map, trim, trimW, T, o = {}) {
   m.customProgramCacheKey = () => 'cloth' + (o.fu ?? '') + (o.mu ?? '') + (o.fv ?? '') + (o.mv ?? '');
   return m;
 }
-function shoeCanvas(main, accent, sole, model) {
-  const M = pixels(model === 'classica' ? 'shoe_masks' : 'shoe_masks2'), c = cv(M.width), x = c.getContext('2d'), o = x.createImageData(M.width, M.height), A = rgb(main), B = rgb(accent), C = rgb(sole);
-  for (let i = 0; i < o.data.length; i += 4) { const a = M.data[i] / 255, s = M.data[i + 1] / 255, d = M.data[i + 2] / 255; for (let j = 0; j < 3; j++) o.data[i + j] = ((A[j] * (1 - a) + B[j] * a) * (1 - s) + C[j] * s) * d; o.data[i + 3] = 255; }
-  x.putImageData(o, 0, 0); return c;
+/** Scarpa: una maschera uguale per tutti (R colore principale, G suola, B ombre); i colori li mette il giocatore. */
+function shoeMat(k, hi) {
+  const tx = (n) => { if (DB.tex[n]) return DB.tex[n]; const t = new THREE.Texture(DB.img[n]); t.anisotropy = 8; t.needsUpdate = true; return DB.tex[n] = t; }, n = hi ? 1.25 : .9;
+  const m = new THREE.MeshPhysicalMaterial({ map: tx('scarpa_' + (k.shoeModel === 'classica' ? 'classica' : 'graffio')), normalMap: tx('scarpa_n'), normalScale: new THREE.Vector2(n, n), roughness: .86, clearcoat: hi ? .05 : 0, clearcoatRoughness: .5, envMapIntensity: .65 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uMain = { value: new THREE.Color(k.shoeMain) }; s.uniforms.uAcc = { value: new THREE.Color(k.shoeAccent) }; s.uniforms.uSole = { value: new THREE.Color(k.shoeSole) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMain, uAcc, uSole;')
+      .replace('#include <map_fragment>', 'vec3 sk = texture2D( map, vMapUv ).rgb; diffuseColor.rgb = mix( mix( uAcc, uMain, sk.r ), uSole, sk.g ) * sk.b * .97;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, .58, sk.g );');
+  };
+  m.customProgramCacheKey = () => 'scarpa';
+  return m;
 }
 
 function skinMat(map, T, q) {
@@ -340,8 +349,7 @@ export class Character {
       add('shorts', clothMat(toTex(shortsCanvas(kit)), kit.strim || kit.trim, .016, T, { trim2: kit.sline || kit.line, fu: 1.4, fv: .5, mu: 40, mv: 16, fold: .8 }));
     }
     if (k.socks !== 'no') add(k.socks === 'alte' ? 'sockHigh' : 'sockLow', solid(k.sockColor, .92));
-    const sm = new THREE.MeshPhysicalMaterial({ map: toTex(shoeCanvas(k.shoeMain, k.shoeAccent, k.shoeSole, k.shoeModel)), roughness: .5, clearcoat: hi ? .25 : 0, clearcoatRoughness: .35, normalMap: T.mesh, normalScale: new THREE.Vector2(.12, .12) });
-    add('shoes', sm); add('collar', solid(k.shoeModel === 'classica' ? k.shoeMain : k.shoeAccent, .7, T.mesh));
+    add('shoes', shoeMat(k, hi));
     for (const s of ['L', 'R']) {
       if (k['sleeve' + s]) add('sleeve' + s, solid(k.accColor, .7)); if (k['wrist' + s]) add('wrist' + s, solid(k.accColor, .95)); if (k['leg' + s]) add('legsleeve' + s, solid(k.accColor, .7));
     }

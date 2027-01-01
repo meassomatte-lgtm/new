@@ -141,6 +141,8 @@ export class Match {
   hoop(e) { const P = this.near(e.x ?? 0, e.z ?? this.sim.ball.z); P.d = Math.max(P.d, .72); return P; } // il canestro si deve sentire sempre bene
   /** Grafica della squadra con la voce dello speaker. Torna false se la grafica e' spenta: allora basta il messaggio scritto. */
   call(kind, team, sub, side) { if (this.cfg.demo || this.free) return false; this.au.speaker(kind, team ? .74 : 1, kind === 'time' ? .25 : .1); return !!this.app.hud?.grido(kind, team, sub, side); }
+  /** Si puo' chiedere un time out adesso? (voce nel menu di pausa) */
+  get canTO() { const S = this.sim; return !(this.uno || this.free || this.cfg.demo || S.over || S.phase === 'timeout' || S.phase === 'break') && S.to[0] > 0; }
   askTO() { const S = this.sim; if (this.uno || this.free || this.cfg.demo || S.over || this.intro > 0 || this.paused || S.phase === 'timeout' || S.phase === 'break') return; if (!S.askTO(0)) this.say(S.to[0] ? 'Time out già chiesto' : 'Time out finiti', S.to[0] ? `L’hanno chiesto ${art(this.A.name)}` : '', false, 0); }
   say(text, sub, big, team) { if (!this.cfg.demo) this.app.hud?.msg(text, sub, big, team); }
   events(E) {

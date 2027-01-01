@@ -24,7 +24,8 @@ export class Hud {
   /** Grafica animata della squadra sotto il tabellone. Torna false se non si puo' mostrare. */
   grido(kind, team, sub, side) {
     const m = this.m; if (!m || !this.live || !this.app.opt.gri || document.hidden) return false; const R = $('#bug').getBoundingClientRect(), iw = innerWidth, ih = innerHeight, port = iw < ih, w = port ? Math.min(iw * 1.02, ih * .52) : ih < 480 ? ih * .64 : Math.min(iw * .40, ih * .64, 660), up = w * .070, top = port && iw < 760 ? R.bottom + 52 - up : R.bottom - up;
-    const ok = this.gr.play(kind, (team ? m.A : m.H).id, sub, { w, top, side, low: this.app.gfx.level === 'bassa' }); if (ok) { this.pop.hidden = true; if (this.mT > 0) { this.mT = 0; this.ms.classList.remove('on'); } } return ok;
+    let x = 0; if (kind === 'dunk' && !port) { const h = m.sim.hoop(team), c = this.app.gfx.cam, e = c.matrixWorldInverse.elements, v = (i) => e[i] * h.x + e[4 + i] * 3.05 + e[8 + i] * h.z + e[12 + i], r = v(0) * c.projectionMatrix.elements[0] / Math.max(.1, -v(2)); if (Math.abs(r) < .55) x = (r >= 0 ? -1 : 1) * iw * .2; }   /* la schiacciata si deve vedere: la grafica va dal lato opposto del ferro */
+    const ok = this.gr.play(kind, (team ? m.A : m.H).id, sub, { w, top, x, side, low: this.app.gfx.level === 'bassa' }); if (ok) { this.pop.hidden = true; if (this.mT > 0) { this.mT = 0; this.ms.classList.remove('on'); } } return ok;
   }
   /** Time out: conto alla rovescia in basso e pulsante per riprendere subito. */
   huddle(on, T) { this.tob.hidden = !on; this.c.tl = null; if (on) { $('b', this.tob).textContent = `Time out ${T.name}`; this.tob.style.setProperty('--g', T.c); } }

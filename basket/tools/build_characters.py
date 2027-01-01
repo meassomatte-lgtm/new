@@ -389,16 +389,8 @@ def offs(d, it=0):
         N = vnormals(P, BT); Q = P + N * d
         return relax(Q, ADJ, it, .5) if it else Q
     return fn
-# collarino alto delle scarpe da basket
-fcol = np.minimum(anY + .052 + .012 * sm(-(Z - jb['footL'][2]), -.03, .05) - Y, Y - (anY - .035)); fcol = np.minimum(fcol, .075 - (Z - jb['footL'][2]))
-def collar_state(P, i):
-    N = vnormals(P, BT)
-    for _ in range(3): N = .5 * N + .5 * (ADJ @ N)
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-    return relax(P, ADJ, 3, .5) + N * .0105
-garment('collar', fcol, collar_state, W, attr=fcol)
-fsock = f_sock(.155); garment('sockHigh', np.minimum(fsock, Y - (anY - .055)), offs(.0035, 1), W, attr=fsock)
-fsock = f_sock(.06); garment('sockLow', np.minimum(fsock, Y - (anY - .055)), offs(.0035, 1), W, attr=fsock)
+fsock = f_sock(.155); garment('sockHigh', np.minimum(fsock, Y - (anY + .004)), offs(.0035, 1), W, attr=fsock)
+fsock = f_sock(.06); garment('sockLow', np.minimum(fsock, Y - (anY + .004)), offs(.0035, 1), W, attr=fsock)
 for s in 'LR':
     fl = f_limb('uarm' + s, 'farm' + s, .45, 9, [f'uarm{s}', f'farm{s}', f'ftw{s}'], .0); t2, L2 = limb_t('farm' + s, 'hand' + s)
     fl = np.minimum(np.where(arm > .2, fl, -1), (.93 - t2) * L2); fl = np.where(seg_side(B0, s), fl, -1)
@@ -475,16 +467,20 @@ def long_post(p, i):
 for h in HAIR: proxy('hair_' + h, f'{P_}/hair/{h}/{h}.json', None if h in ('long01', 'bob02', 'ponytail01') else 'head', trunk=h in ('long01', 'bob02', 'ponytail01'), post=long_post if h == 'long01' else None)
 for b in ('eyebrow001', 'eyebrow009', 'eyebrow012', 'eyebrow006'): proxy('brow_' + b, f'{P_}/eyebrows/{b}/{b}.json', 'head')
 proxy('lashes', f'{P_}/eyelashes/Eyelashes01/Eyelashes01.json', 'head')
+# scarpe: modello disegnato apposta (build_scarpe.py); il volume MakeHuman serve solo come misura del piede per ogni corporatura
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_scarpe
 def shoe_post(p, i):
-    """Suola piu' larga e punta piu' piena, da scarpa da basket."""
-    j = JST[i]; q = p.copy(); y0 = p[:, 1].min(); sg = np.sign(p[:, 0]); fx = abs(j['footL'][0]); u = np.clip((p[:, 2] - j['footL'][2]) / (j['toeEndL'][2] - j['footL'][2]), -.4, 1.1)
-    ax = fx + (j['toeEndL'][0] - fx) * np.clip(u, 0, 1); h = p[:, 1] - y0
-    k = 1.12 + .11 * (1 - sm(h, .020, .034)); q[:, 0] = sg * (ax + (np.abs(p[:, 0]) - ax) * k)
-    cz = j['footL'][2] + .06; q[:, 2] = cz + (p[:, 2] - cz) * (1.09 + .035 * (1 - sm(h, .02, .036)))
-    q[:, 1] = y0 + h * 1.10
+    j = JST[i]; q = p.copy(); y0 = p[:, 1].min(); cz = j['footL'][2] + .06; h = p[:, 1] - y0
+    q[:, 2] = cz + (p[:, 2] - cz) * (1.09 + .035 * (1 - sm(h, .02, .036))); q[:, 1] = y0 + h * 1.10
     return q
-shoeP, shoeF, shoeFU, shoeUV = proxy('shoes', f'{P_}/clothes/shoes05/shoes05.json', None,
-    lambda p, u: not (u[:, 0].mean() > .75 and u[:, 1].mean() < .16), shoe_post)  # via il calzino incluso nel modello
+proxy('misura', f'{P_}/clothes/shoes05/shoes05.json', None, lambda p, u: not (u[:, 0].mean() > .75 and u[:, 1].mean() < .16), shoe_post)
+mis = parts.pop('misura')['P']; cP, cT, cU, cI, cleg = build_scarpe.mesh(); nP = len(cP); SP = []
+for q in mis:
+    l = q[q[:, 0] > 0]; z0, z1, y0 = l[:, 2].min(), l[:, 2].max(), l[:, 1].min(); L = z1 - z0; m = l[(l[:, 1] < y0 + .15 * L)]; mid = lambda a, b: (lambda v: (v.min() + v.max()) / 2)(m[(m[:, 2] > z0 + a * L) & (m[:, 2] < z0 + b * L), 0])
+    ax = (mid(.05, .2) + mid(.6, .8)) / 2 + .004 * L; A = np.stack([ax + cP[:, 0] * L * 1.13, y0 + cP[:, 1] * L, z0 + cP[:, 2] * L], 1); SP.append(np.concatenate([A, A * [-1, 1, 1]]))
+sw = np.zeros((nP * 2, len(BN))); tw = sm(cP[:, 2], .62, .84) * (1 - cleg)
+for k, s_ in enumerate('LR'): o = slice(k * nP, (k + 1) * nP); sw[o, BI['toe' + s_]] = tw; sw[o, BI['lleg' + s_]] = cleg; sw[o, BI['foot' + s_]] = 1 - tw - cleg
+finish('shoes', SP, sw, np.concatenate([cT, cT[:, ::-1] + nP]), np.concatenate([cU, cU[:, ::-1]]), np.zeros(nP * 2))
 
 # occhi: centro/raggio per ogni stato dal volume helper
 eyes = []
@@ -507,8 +503,8 @@ for n, p in parts.items():
              wi=put(p['wi']), wq=put(p['wq']), pidx=put(p['pidx'].astype(np.uint16)), uv=put(p['uv'].astype(np.uint16)), idx=put(p['idx'].astype(np.uint16)))
     # sul viso l'arrotondamento a 8 bit dei morph grandi si vede (grinze): tengo anche il resto, solo per la testa
     hd = np.where(p['wi'] == BI['head'], p['wq'], 0).sum(1) > 60
-    if n == 'body':
-        q = D / ds[:, None, None] * 127; r = np.round((q - np.round(q)) * 254).astype(np.int8); r[:, ~hd] = 0; r[ds < .012] = 0; e['r'] = put(r)
+    if n in ('body', 'shoes'):
+        hd = hd | (n == 'shoes'); q = D / ds[:, None, None] * 127; r = np.round((q - np.round(q)) * 254).astype(np.int8); r[:, ~hd] = 0; r[ds < .012] = 0; e['r'] = put(r)
     if p['attr'] is not None and np.abs(p['attr']).max() > 0: e['attr'] = put(np.clip(np.round(p['attr'] * 1000), 0, 255).astype(np.uint8))
     head['parts'][n] = e
 hj = json.dumps(head, separators=(',', ':')).encode()
@@ -604,42 +600,8 @@ M = np.stack([sc, be, fade], -1)
 M = bleed(M, hM, 4)
 Image.fromarray((np.clip(M, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)).save(f'{OUT}/head_masks.webp', quality=92, method=6)
 
-# scarpe da basket disegnate da zero: R=tomaia G=accento B=suola  (il colore lo decide il gioco)
-SHZ = 512
-shoeP = np.asarray(shoeP); sn = vnormals(shoeP, tris(shoeF))
-uvn = shoeUV - np.floor(shoeUV.min(0)); uvn = np.clip(uvn, 0, 1)
-sA, sM = raster(shoeF, shoeFU, uvn, np.concatenate([shoeP, sn], 1), SHZ)
-side_s = np.sign(sA[..., 0]); cxs = abs(jb['footL'][0]); lx = np.abs(sA[..., 0]); sy, sz = sA[..., 1], sA[..., 2]
-z0, z1 = shoeP[:, 2].min(), shoeP[:, 2].max(); y0 = shoeP[:, 1].min(); tz = (sz - z0) / (z1 - z0); h = sy - y0
-print('scarpa: z', z0, z1, 'y', y0, shoeP[:, 1].max())
-soleTop = .026 + .010 * sm(tz, .35, 0) + .006 * sm(tz, .85, 1)
-sole = 1 - sm(h, soleTop - .0015, soleTop + .0015); sole = np.maximum(sole, (sA[..., 4] < -.6) * 1.)
-# axis of the foot in x
-ank = jb['footL'][0]; toe = jb['toeEndL'][0]
-axx = ank + (toe - ank) * np.clip((sz - jb['footL'][2]) / (jb['toeEndL'][2] - jb['footL'][2]), 0, 1)
-off = np.abs(lx - axx)
-swp = h - (.035 + .055 * (1 - tz)); acc = np.exp(-(swp / .009) ** 4) * sm(tz, .12, .2) * sm(.72 - tz, 0, .05) * sm(off, .018, .026)
-heel = sm(.13 - tz, 0, .02) * sm(h, soleTop, soleTop + .004)
-toecap = sm(tz, .80, .83)
-tongue = (off < .019) & (tz > .36) & (tz < .74) & (h > .045)
-lace = tongue & (np.sin(tz * 170) > .15)
-acc = np.clip(np.maximum(acc, heel * .9) + lace * 1., 0, 1)
-det = 1 - .10 * (np.sin(sA[..., 2] * 2600) * np.sin(sA[..., 1] * 2600) > .3) - .18 * np.exp(-((tz - .815) / .006) ** 2) - .14 * np.exp(-((swp + .012) / .002) ** 2) * (tz > .12) * (tz < .72)
-det = det * (1 - .25 * tongue * ~lace); det = np.where(sole > .5, 1 - .16 * (np.sin(sz * 700) > .55) * (h > .006) * (h < .016), det)
-up = np.clip(1 - sole - acc, 0, 1)
-st = np.stack([acc * (1 - sole), sole, np.clip(det, 0, 1)], -1); st = bleed(st, sM, 6)
-Image.fromarray((np.clip(st, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/shoe_masks.webp', quality=92, method=6)
-
-# modello "Graffio": strisce diagonali a ventaglio che partono dall'arco, colletto e linguetta chiari, suola grossa lavorata
-ang = np.arctan2(h + .035, sz - (z0 + .46 * (z1 - z0))); wob = .10 * np.sin(h * 90 + tz * 7) + .05 * np.sin(h * 210 + lx * 160)
-fan = np.sin(ang * 17 + wob * 3.2 + .8 * np.sin(ang * 5.3)); wid = .42 - .75 * np.clip((h - soleTop) / .07, 0, 1) + .30 * (tz > .8)
-zeb = sm(fan, wid, wid + .22) * sm(h, soleTop + .004, soleTop + .012)
-dots = (np.sin(sA[..., 2] * 1500) * np.sin((sA[..., 1] + sA[..., 0] * .6) * 1500)); zeb = np.clip(zeb + (dots > .72) * .55 * (1 - zeb) * (h > soleTop + .006) - (dots < -.80) * .35 * zeb, 0, 1)
-coll = sm(h, .078, .086) * sm(.42 - tz, 0, .03); zeb = np.maximum(zeb, coll); zeb = np.maximum(zeb, tongue * 1.)
-d2 = 1 - .05 * (dots > .5) - .30 * tongue * ~lace * (np.sin(tz * 170) < -.55) - .16 * np.exp(-((h - soleTop - .003) / .0022) ** 2)
-grip = (np.sin(sz * 520 + h * 260) > .1) ^ (np.sin(sz * 520 - h * 260) > .1); d2 = np.where(sole > .5, .80 + .20 * grip * (h > .003), d2)
-st2 = np.stack([zeb * (1 - sole), sole, np.clip(d2, 0, 1)], -1); st2 = bleed(st2, sM, 6)
-Image.fromarray((np.clip(st2, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/shoe_masks2.webp', quality=92, method=6)
+# scarpe: maschere e rilievo
+build_scarpe.bake(OUT)
 
 # capelli, sopracciglia, ciglia
 def tex(src, dst, size=512, gray=True):
