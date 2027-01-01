@@ -40,6 +40,15 @@ Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi seg
 - `src/audio.js` ha quattro canali (musica, tifo, effetti, speaker) più il volume generale. Per aggiungere un brano: metti l'mp3 in `assets/audio` e una riga in `TRACKS`, con inizio e fine del tratto da ripetere.
 - Speaker: le voci stanno in `assets/voci/` e l'elenco è `VOCI` in `src/audio.js`. Per aggiungerne una basta un mp3 e una riga. Ha un volume suo nel menu Audio.
 
+## Online, stanza di prova
+
+Cartella `online/prova/`: un Worker di Cloudflare con una stanza (Durable Object) per ogni link di invito. Serve a misurare il ritardo vero tra due dispositivi prima di portare online il gioco; non e' ancora la partita.
+
+- Indirizzo: `https://palasport-prova.palasport.workers.dev`. Ogni stanza e' `/s/` seguito da 8 lettere e numeri a caso, al massimo due persone. Chi ha il link entra.
+- Il server riceve i comandi, decide posizioni e chi prende la palla, e manda la situazione 30 volte al secondo. Chi gioca vede subito il proprio movimento; l'altro giocatore si vede circa 110 ms piu' il ritardo della rete.
+- Dopo 3 minuti senza movimento la stanza si mette in pausa, per non consumare il piano gratuito. Non salva niente.
+- Prova in locale: `npx wrangler dev` dentro la cartella. Per caricarla: `npx wrangler deploy`.
+
 ## Crediti
 
 - Corpi, capelli e vestiti di base: [MakeHuman](http://www.makehumancommunity.org/), CC0.

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Palasport, prova online</title>
+<meta name="description" content="Stanza di prova per giocare in due: apri il link e muovi il tuo giocatore.">
+<meta property="og:title" content="Palasport, prova online">
+<meta property="og:description" content="Apri il link ed entri nella mia stanza.">
+<meta name="theme-color" content="#0b0908">
+<style nonce="__N__">
+:root{color-scheme:dark;--bg:#0b0908;--ink:#f6f1e7;--mut:#b9b0a3;--led:#1f66ff;--ln:rgba(246,241,231,.18);--h:"Saira Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 system-ui,sans-serif;overscroll-behavior:none}
+h1{font:800 clamp(52px,15vw,96px)/.95 var(--h);margin:0}p{margin:0}
+button,a.bt{font:700 18px/1.2 system-ui,sans-serif;color:var(--ink);background:rgba(246,241,231,.12);border:0;border-radius:10px;min-height:48px;padding:10px 18px;cursor:pointer;touch-action:manipulation;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.go{background:var(--led);color:#fff;min-height:56px;font-size:20px}:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+#casa{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:28px max(24px,env(safe-area-inset-left));max-width:560px;margin:auto}#casa p{color:var(--mut);font-size:18px}
+#st{position:fixed;inset:0;display:flex;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#campo{flex:1;min-width:0;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#lato{width:330px;padding:20px;display:flex;flex-direction:column;gap:14px;overflow:auto;border-left:1px solid var(--ln)}
+#stato{font-weight:700;font-size:18px}#num{display:grid;grid-template-columns:1fr auto;gap:5px 14px;font-size:16px;color:var(--mut)}#num b{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+#voto{font:800 30px/1.1 var(--h)}#voto.ok{color:#8fe05c}#voto.me{color:#ffd34d}#voto.no{color:#ff8a70}
+#inv{display:flex;gap:8px;flex-wrap:wrap}#inv>*{flex:1 1 auto}#aiuto{color:var(--mut);font-size:15px}
+#velo{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:24px;background:rgba(11,9,8,.82);font-size:19px}
+@media (orientation:portrait){#st{flex-direction:column}#lato{width:auto;border-left:0;border-top:1px solid var(--ln);padding:12px 16px;gap:9px;max-height:46%}#aiuto{font-size:14px}#voto{font-size:26px}#num{font-size:15px;gap:2px 14px}}
+@media (max-height:430px){#lato{padding:10px 14px;gap:8px;width:300px}#num{font-size:14px;gap:2px 12px}#voto{font-size:23px}#aiuto{font-size:13px}button,a.bt{min-height:44px;font-size:16px;padding:8px 12px}}
+</style>
+</head>
+<body>
+<main id="casa" hidden><h1>Palasport online</h1><p>Una stanza di prova per due. Crea la stanza, manda il link a chi vuoi e muovetevi insieme: vedrai subito quanto ritardo c'è.</p><button class="go" id="crea">Crea la stanza</button></main>
+<main id="st" hidden>
+<div id="campo"><canvas id="c" aria-label="Campetto visto dall'alto"></canvas><div id="velo" hidden><p id="vt"></p><button class="go" id="rip">Rientra</button></div></div>
+<section id="lato"><p id="stato" role="status">Collegamento…</p><div id="inv"><button class="go" id="manda">Invita</button><button id="copia">Copia il link</button></div>
+<p id="voto" hidden></p><div id="num"><span>Il tuo ritardo</span><b id="r1">–</b><span>Ritardo dell'altra persona</span><b id="r2">–</b><span>Vi vedete in ritardo di</span><b id="r3">–</b><span>La stanza è a</span><b id="r4">–</b></div>
+<button id="ris" hidden>Copia il risultato</button><p id="aiuto"></p></section>
+</main>
+<script nonce="__N__">
+(() => { 'use strict';
+const $ = s => document.querySelector(s), ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', caso = (n, a) => [...crypto.getRandomValues(new Uint8Array(n))].map(v => a[v % a.length]).join('');
+const cod = /^\/s\/([2-9A-Z]{8})$/.exec(location.pathname)?.[1];
+if (!cod) { $('#casa').hidden = false; $('#crea').onclick = () => location.assign('/s/' + caso(8, ABC)); return; }
+$('#st').hidden = false;
+const tatto = matchMedia('(pointer:coarse)').matches, link = location.origin + '/s/' + cod, VEL = 6, HW = 7.2, HL = 13.6;
+$('#aiuto').textContent = (tatto ? 'Trascina il dito sul campo per muoverti.' : 'Muoviti con W A S D o le frecce.') + ' Chi tocca prima la palla fa un punto.';
+let g; try { g = sessionStorage.getItem('g'); } catch {} if (!g) { g = caso(20, 'abcdefghijklmnopqrstuvwxyz234567'); try { sessionStorage.setItem('g', g); } catch {} }
+const CITTA = { MXP: 'Milano', LIN: 'Milano', FCO: 'Roma', PMO: 'Palermo', FRA: 'Francoforte', ZRH: 'Zurigo', GVA: 'Ginevra', VIE: 'Vienna', MUC: 'Monaco di Baviera', MRS: 'Marsiglia', CDG: 'Parigi', AMS: 'Amsterdam', LHR: 'Londra', MAD: 'Madrid', BCN: 'Barcellona', WAW: 'Varsavia', PRG: 'Praga', ZAG: 'Zagabria', BRU: 'Bruxelles', IAD: 'Washington', EWR: 'New York' };
+let ws, io = 0, hz = 30, seq = 0, att = [], me = null, met = { x: 0, z: 3 }, buf = [], off = null, palla = null, punti = [0, 0], rit = [], m2 = null, in1 = '', citta = '', arr = [], tent = 0, chiuso = false, lampo = 0, chi = 0, ultimo = 0, t1;
+const con = () => { clearTimeout(t1); chiuso = false; $('#velo').hidden = true; const w = ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws/' + cod + '?g=' + g); w.onmessage = e => w === ws && leggi(JSON.parse(e.data)); w.onclose = e => w === ws && via(e.code); };
+const via = c => { off = null; buf = []; me = null; att = []; m2 = null; const T = { 4001: 'Stanza in pausa: nessuno si è mosso per 3 minuti.', 4002: 'Hai aperto la stanza in un\'altra scheda.', 4003: 'Nella stanza ci sono già due persone.' }[c];
+  if (T) { chiuso = true; $('#vt').textContent = T; $('#velo').hidden = false; $('#stato').textContent = 'Non collegato'; return; }
+  $('#stato').textContent = 'Linea persa, rientro…'; t1 = setTimeout(con, Math.min(5000, 400 * 2 ** tent++)); };
+$('#rip').onclick = () => { tent = 0; con(); };
+document.addEventListener('visibilitychange', () => { tasti.clear(); joy = null; if (!document.hidden && !chiuso && ws?.readyState > 1) { tent = 0; con(); } });
+const passo = (o, x, z) => { const l = Math.max(1, Math.hypot(x, z)), d = VEL / hz; o.x = Math.min(HW, Math.max(-HW, o.x + x / l * d)); o.z = Math.min(HL, Math.max(.4, o.z + z / l * d)); };
+const leggi = d => { const ora = performance.now();
+  if (d.p !== undefined) { rit.push(ora - d.p); if (rit.length > 80) rit.shift(); return; }
+  if (d.h !== undefined) { io = d.h; hz = d.hz; in1 = d.in || ''; seq = 0; att = []; rit = []; arr = []; tent = 0; return; }
+  if ('c' in d) { citta = d.c || ''; return; }
+  if (d.b !== undefined && !d.s) { lampo = ora; chi = d.b; if (chi === io) navigator.vibrate?.(25); return; }
+  if (!d.s) return;
+  arr.push(ora); while (arr[0] < ora - 2000) arr.shift();
+  const s = ora - d.s; off = off === null ? s : Math.min(off + .02, s); palla = d.b; punti = d.n; if (d.m) m2 = d.m[1 - io];
+  /* la mia posizione vera, piu' i comandi che il server non ha ancora visto */
+  att = att.filter(i => i[0] > d.a); const v = d.g[io]; if (v) { const o = { x: v[0], z: v[1] }; for (const i of att) passo(o, i[1], i[2]); if (!me) met = { ...o }; me = o; }
+  buf.push([d.s, d.g[1 - io]]); while (buf.length > 40) buf.shift(); };
+/* comandi: tastiera o dito */
+const tasti = new Set(), K = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' }; let joy = null;
+addEventListener('keydown', e => { const k = K[e.code]; if (k && !e.ctrlKey && !e.metaKey && !e.altKey) { tasti.add(k); e.preventDefault(); } }); addEventListener('keyup', e => tasti.delete(K[e.code])); addEventListener('blur', () => { tasti.clear(); joy = null; });
+const cv = $('#c'), X = cv.getContext('2d');
+cv.addEventListener('pointerdown', e => { if (joy) return; const r = cv.getBoundingClientRect(); joy = { id: e.pointerId, r, x0: e.clientX - r.left, y0: e.clientY - r.top, x: 0, y: 0 }; try { cv.setPointerCapture(e.pointerId); } catch {} });
+cv.addEventListener('pointermove', e => { if (joy?.id !== e.pointerId) return; const x = e.clientX - joy.r.left - joy.x0, y = e.clientY - joy.r.top - joy.y0, l = Math.max(46, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l; });
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (joy?.id === e.pointerId) joy = null; });
+/* su schermo il canestro e' in alto: su = verso il canestro */
+const verso = () => joy ? [joy.x, joy.y] : [(tasti.has('r') ? 1 : 0) - (tasti.has('l') ? 1 : 0), (tasti.has('d') ? 1 : 0) - (tasti.has('u') ? 1 : 0)];
+const su = () => ws?.readyState === 1; let acc = 0, tp = 0, tm = 0, tn = 0;
+const med = (a, q) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; };
+const giro = ora => { requestAnimationFrame(giro); const dt = Math.min(.1, (ora - ultimo) / 1000); ultimo = ora;
+  if (su() && me) { acc += dt; const [x, z] = verso(); while (acc >= 1 / hz) { acc -= 1 / hz; if (Math.hypot(x, z) > .15) { const i = [++seq, +x.toFixed(3), +z.toFixed(3)]; att.push(i); passo(me, i[1], i[2]); ws.send(JSON.stringify({ i })); } }
+    if (ora - tp > 250) { tp = ora; ws.send(JSON.stringify({ p: ora })); } if (ora - tm > 1000 && rit.length > 3) { tm = ora; ws.send(JSON.stringify({ m: [med(rit, .5), med(rit, .95)] })); }
+    const k = 1 - Math.exp(-dt * 22); met.x += (me.x - met.x) * k; met.z += (me.z - met.z) * k; }
+  if (ora - tn > 300) { tn = ora; numeri(); } rivale(ora, dt); disegna(ora); };
+const RIT = 75, LISCIO = 33; /* l'altro giocatore si mostra circa 110 ms indietro, per vederlo scorrere liscio */ let visto = null;
+const rivale = (ora, dt) => { const q = altro(ora); if (!q) return visto = null; if (!visto) return visto = [...q]; const k = 1 - Math.exp(-dt * 1000 / LISCIO); return visto = [visto[0] + (q[0] - visto[0]) * k, visto[1] + (q[1] - visto[1]) * k]; };
+const altro = ora => { if (off === null || !buf.length) return null; const t = ora - off - RIT; let a = null, b = null; for (const s of buf) if (s[0] <= t) a = s; else { b = s; break; } if (!a) a = b; if (!b) b = a; if (!a[1] || !b[1]) return b[1]; const k = a === b ? 0 : (t - a[0]) / (b[0] - a[0]); return [a[1][0] + (b[1][0] - a[1][0]) * k, a[1][1] + (b[1][1] - a[1][1]) * k]; };
+const numeri = () => { if (chiuso || !su()) return; const due = buf.length && buf[buf.length - 1][1]; $('#stato').textContent = due ? 'Siete in due nella stanza' : 'Ci sei solo tu: manda il link'; $('#inv').hidden = !!due; $('#r4').textContent = citta ? CITTA[citta] || citta : '–';
+  if (rit.length < 8) return; const a = med(rit, .5), s = med(rit, .95) - a, f = (v, q) => Math.round(v) + ' ms' + (q > 25 ? ', a scatti' : ''); $('#r1').textContent = f(a, s); const h = due && m2; $('#r2').textContent = h ? f(m2[0], m2[1] - m2[0]) : '–';
+  const tot = a / 2 + (h ? m2[0] : a) / 2 + 17 + RIT + LISCIO; $('#r3').textContent = h ? Math.round(tot) + ' ms' : '–';
+  const p = Math.max(a, h ? m2[0] : 0), q = Math.max(s, h ? m2[1] - m2[0] : 0), v = $('#voto'), i = p <= 60 && q <= 30 ? 0 : p <= 110 && q <= 70 ? 1 : p <= 170 ? 2 : 3; v.hidden = false; v.textContent = ['Linea ottima', 'Linea buona', 'Si gioca, con qualche scatto', 'Troppo ritardo'][i]; v.className = ['ok', 'ok', 'me', 'no'][i]; $('#ris').hidden = false; };
+const copia = async (t, b) => { const v = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Copiato'; } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); b.textContent = document.execCommand('copy') ? 'Copiato' : 'Copia non riuscita'; a.remove(); } setTimeout(() => b.textContent = v, 1600); };
+$('#copia').onclick = e => copia(link, e.currentTarget);
+$('#manda').onclick = async () => { const t = 'Entra nella mia stanza di Palasport'; if (navigator.share) { try { await navigator.share({ title: 'Palasport', text: t, url: link }); return; } catch (e) { if (e.name === 'AbortError') return; } } open('https://wa.me/?text=' + encodeURIComponent(t + ': ' + link), '_blank', 'noopener'); };
+$('#ris').onclick = e => copia(`Palasport, prova online. ${$('#voto').textContent}. Io: ${$('#r1').textContent} (sbalzi ${Math.round(med(rit, .95) - med(rit, .5))} ms, ${tatto ? 'telefono o tablet' : 'computer'}). L'altra persona: ${$('#r2').textContent}. Ci vediamo in ritardo di ${$('#r3').textContent}. Stanza ${citta || '?'}, ingresso ${in1 || '?'}, ${Math.round(arr.length / 2)} aggiornamenti al secondo.`, e.currentTarget);
+const disegna = ora => { const w = cv.clientWidth, h = cv.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } X.setTransform(r, 0, 0, r, 0, 0);
+  const k = Math.min((w - 20) / 16, (h - 20) / 15.4), cx = w / 2, cy = (h - 14.325 * k) / 2, P = (x, z) => [cx + x * k, cy + z * k], L = (...p) => { X.beginPath(); p.forEach((q, i) => i ? X.lineTo(...P(...q)) : X.moveTo(...P(...q))); X.stroke(); }, O = (x, z, q, a = 0, b = 7) => { X.beginPath(); X.arc(...P(x, z), q * k, a, b); };
+  X.fillStyle = '#0b0908'; X.fillRect(0, 0, w, h); X.fillStyle = '#2f5f8f'; X.fillRect(...P(-7.62, 0), 15.24 * k, 14.325 * k); X.fillStyle = '#b5523a'; X.fillRect(...P(-2.45, 0), 4.9 * k, 5.8 * k);
+  X.strokeStyle = 'rgba(246,241,231,.85)'; X.lineWidth = Math.max(1.5, .05 * k); X.strokeRect(...P(-7.62, 0), 15.24 * k, 14.325 * k); X.strokeRect(...P(-2.45, 0), 4.9 * k, 5.8 * k); O(0, 5.8, 1.8); X.stroke(); O(0, 1.575, 6.75, .2115, Math.PI - .2115); X.stroke(); L([-6.6, 0], [-6.6, 2.99]); L([6.6, 0], [6.6, 2.99]); O(0, 14.325, 1.8, Math.PI, 2 * Math.PI); X.stroke(); X.lineWidth = .09 * k; L([-.9, 1.2], [.9, 1.2]); X.strokeStyle = '#ff7a2e'; O(0, 1.575, .24); X.stroke();
+  if (palla && me) { X.fillStyle = 'rgba(0,0,0,.3)'; O(palla[0] + .08, palla[1] + .1, .3); X.fill(); X.fillStyle = '#f08a2c'; O(...palla, .3); X.fill(); X.strokeStyle = '#4a2408'; X.lineWidth = .04 * k; X.stroke(); }
+  const G = (x, z, c, t, dy) => { X.fillStyle = 'rgba(0,0,0,.3)'; O(x + .1, z + .13, .5); X.fill(); X.fillStyle = c; O(x, z, .5); X.fill(); X.strokeStyle = '#fff'; X.lineWidth = .07 * k; X.stroke(); X.fillStyle = '#fff'; X.font = `800 ${Math.max(13, .55 * k)}px system-ui,sans-serif`; X.textAlign = 'center'; X.strokeStyle = 'rgba(0,0,0,.7)'; X.lineWidth = 3; const [a, b] = P(x, z + dy); X.strokeText(t, a, b); X.fillText(t, a, b); };
+  const q = visto; if (q) G(q[0], q[1], '#d2312b', 'Rivale', 1.15); if (me) G(met.x, met.z, '#1f66ff', 'Tu', -.75);
+  X.textAlign = 'center'; X.textBaseline = 'alphabetic'; X.font = `800 ${Math.max(24, 1.3 * k)}px system-ui,sans-serif`; X.lineWidth = 5; X.strokeStyle = 'rgba(0,0,0,.55)'; X.fillStyle = ora - lampo < 700 ? (chi === io ? '#8fe05c' : '#ffb3a0') : '#fff'; if (me) { const t = punti[io] + ' - ' + punti[1 - io], [a, b] = P(0, 13.2); X.strokeText(t, a, b); X.fillText(t, a, b); }
+  if (joy) { X.strokeStyle = 'rgba(255,255,255,.5)'; X.lineWidth = 2; X.beginPath(); X.arc(joy.x0, joy.y0, 46, 0, 7); X.stroke(); X.fillStyle = 'rgba(255,255,255,.6)'; X.beginPath(); X.arc(joy.x0 + joy.x * 46, joy.y0 + joy.y * 46, 20, 0, 7); X.fill(); } };
+window.PROVA = () => ({ io, me, met, altro: visto && [...visto], punti, palla, rit: rit.length ? [med(rit, .5), med(rit, .95)] : null, agg: arr.length / 2, att: att.length, in1, citta });
+con(); requestAnimationFrame(t => { ultimo = t; giro(t); });
+})();
+</script>
+</body>
+</html>
