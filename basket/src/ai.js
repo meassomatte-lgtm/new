@@ -132,6 +132,7 @@ function offBall(S, p, c, dt) {
 
 /** Smarcamenti: decide ogni quarto di secondo se tagliare, fare la V, portare un blocco sulla palla o lontano dalla palla. */
 function free(S, p, c, dt, h, hp, dir) {
+  if (h.used && !(h.act && h.act.kind !== 'fake') && S.mates(h).filter(q => !q.user).sort((x, y) => hyp(x.x - h.x, x.z - h.z) - hyp(y.x - h.x, y.z - h.z))[0] === p && hyp(h.x - p.x, h.z - p.z) > 3.6) { go(c, p, lerp(h.x, p.x, .3), lerp(h.z, p.z, .3), { spr: true, sprD: 2, stop: .3 }); c.openHands = true; return true; } // il compagno ha chiuso il palleggio: il piu' vicino gli va incontro
   const A = p.ai, d = S.dHoop(p), O = S.opps(p), front = h.z * dir > 2; A.vc = (A.vc || 0) - dt; A.oT = (A.oT || 0) - dt;
   if (A.v) { // V: un passo deciso verso canestro, poi scatto fuori a prendere la palla
     const v = A.v; v.t += dt; if (v.t < .56) { go(c, p, v.ix, v.iz, { full: true, stop: .1 }); return true; } if (v.t < 1.35) { const e = go(c, p, v.ox, v.oz, { full: true, spr: true, sprD: .5, stop: .2 }); c.openHands = true; if (e > .25) return true; } A.v = null; A.spot = [v.ox, v.oz]; A.spT = 1.3; return false; }

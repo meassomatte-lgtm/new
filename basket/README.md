@@ -18,9 +18,13 @@ npx serve .        # poi /basket/
 - `src/grido.js` e `src/gridi.js`: le grafiche animate di squadra (tripla, schiacciata, stoppata, time out). `tools/build_gridi.py` le ricava dai disegni delle dieci squadre: un foglio per squadra in `assets/gridi/`. Si spengono da Impostazioni.
 - Scarpe: `tools/build_scarpe.py` costruisce il modello e le sue texture (`assets/scarpa_*.webp`, le versioni `_m` sono per telefono e grafica leggera); `build_characters.py` lo adatta a ogni corporatura. I colori li mette il gioco.
 
+## Doppio palleggio
+
+Vale in tutte le modalità. Finta, tiro e passaggio chiudono il palleggio (`close()` in `src/sim.js`, che mette `used`): da lì si può solo passare o tirare, girando sul perno. Una finta fatta prima di palleggiare non lo consuma. `give()` azzera tutto quando la palla cambia mani.
+
 ## Campetto, regole
 
-Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi segna tiene palla. Dopo un rimbalzo in difesa o una palla rubata si esce dall'arco prima di tirare. Nel codice è la modalità `uno`.
+Metà campo, a 11 con due punti di scarto. Canestro 1 punto, da fuori 2, chi segna tiene palla. Dopo un rimbalzo in difesa o una palla rubata si esce dall'arco prima di tirare. Se la palla esce, tocca la recinzione o chi la porta pesta la riga, va all'altro in cima all'arco. La riga di metà campo ferma il giocatore ma non è fallo. Con il palleggio chiuso ci sono cinque secondi per tirare. Nel codice è la modalità `uno`.
 
 ## Comandi da computer
 
