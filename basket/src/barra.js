@@ -50,8 +50,9 @@ export class Barra {
     this.pezzi(); const x = this.x, k = this.k, P = (c, px, py, w, h) => x.drawImage(c, px, py, w, h), t = this.t, e = this.e, top = e && e.id === 'perfect', yc = su(this.c), y1 = su(this.c + this.w), y2 = su(this.c - this.w), yv = su(this.v), dentro = !e && Math.abs(this.v - this.c) < this.w;
     x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); P(this.fondo, 0, 0, W, H);
     x.save(); x.beginPath(); x.rect(X - 14, yv, 28, Y0 + 8 - yv); x.clip(); P(this.pieno, 0, 0, W, H); x.restore(); P(this.tacche, 0, 0, W, H);
+    { const h = Math.max(3, y2 - y1); x.fillStyle = dentro || top ? 'rgba(190,255,214,.95)' : 'rgba(77,255,160,.55)'; x.fillRect(X - 6.5, (y1 + y2) / 2 - h / 2, 13, h); } // il quadratino del perfetto, grande quanto lo e' davvero
     { const b = dentro || top ? 1 : .82, q = top ? 1 + .22 * Math.exp(-t * 9) : 1; x.globalAlpha = b; P(this.sopra, X - 28 * q, y1 - 12, 56 * q, 24); P(this.sotto, X - 28 * q, y2 - 12, 56 * q, 24); x.globalAlpha = 1; }
-    if (dentro || top) { x.globalCompositeOperation = 'lighter'; const r = top ? lerp(30, 22, ss(t, 0, .3)) * (1 + .08 * Math.sin(t * 24)) : 15; x.globalAlpha = top ? 1 - ss(t, .55, 1) * .6 : .7; P(this.lampo, X - r, yc - r, r * 2, r * 2); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; }
+    if (dentro || top) { x.globalCompositeOperation = 'lighter'; const r = top ? lerp(30, 22, ss(t, 0, .3)) * (1 + .08 * Math.sin(t * 24)) : clamp(6 + this.w * 130, 8, 16); x.globalAlpha = top ? 1 - ss(t, .55, 1) * .6 : .7; P(this.lampo, X - r, yc - r, r * 2, r * 2); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; }
     if (top) {
       const q = ss(t, 0, .35); x.lineWidth = 1.6; x.strokeStyle = `rgba(90,255,150,${.85 * (1 - ss(t, .25, .8))})`; x.beginPath(); x.arc(X, yc, lerp(12, 31, q), 0, TAU); x.stroke(); // anello
       x.strokeStyle = 'rgba(200,225,215,.55)'; x.lineWidth = 1.2; const L = 31, M = 17; x.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(X + sx * L, yc + sy * (M - 7)); x.lineTo(X + sx * L, yc + sy * M); x.lineTo(X + sx * (L - 7), yc + sy * M); } x.stroke();

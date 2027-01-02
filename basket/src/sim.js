@@ -170,7 +170,9 @@ export class Sim {
     const a = p && p.act; if (!a || a.kind !== 'shot') return null; const w = this.window(p, a);
     return { v: a.done ? a.relT / SHOT.full : a.t / SHOT.full, c: SHOT.rel / SHOT.full, w: w / SHOT.full, done: a.done, timing: a.timing };
   }
-  window(p, a) { const s = a.n === 'ft' ? p.r.ft ?? .7 : a.three ? p.r.thr : p.r.mid; return clamp(.026 + .032 * s - .018 * (a.n === 'ft' ? 0 : this.contest(p)) - .010 * (1 - p.st) - (a.n === 'ft' ? 0 : .0055 * clamp(this.dHoop(p) - 7.2, 0, 4)), .016, .06); } /* da lontano la zona verde si stringe */
+  /** Mezza zona verde, in secondi. Per le persone dipende da quanto si e' lontani: larga sotto canestro, ridotta sull'arco, un soffio da meta' campo. */
+  window(p, a) { const s = a.n === 'ft' ? p.r.ft ?? .7 : a.three ? p.r.thr : p.r.mid; if (p.user && a.n !== 'ft') return clamp((.026 + .032 * s) * (.12 + 1.24 / (1 + Math.pow(this.dHoop(p) / 6.2, 3.8))) * (1 - .36 * this.contest(p)) * (1 - .2 * (1 - p.st)), .0088, .075);
+    return clamp(.026 + .032 * s - .018 * (a.n === 'ft' ? 0 : this.contest(p)) - .010 * (1 - p.st) - (a.n === 'ft' ? 0 : .0055 * clamp(this.dHoop(p) - 7.2, 0, 4)), .016, .06); } /* da lontano la zona verde si stringe */
   contest(p) {
     const h = this.hoop(p.team), d0 = this.dHoop(p) || 1; let c = 0;
     for (const q of this.opps(p)) {
@@ -196,7 +198,7 @@ export class Sim {
     } else {
       const win = this.window(p, a); e = a.relT - SHOT.rel; const ae = Math.abs(e);
       if (a.n === 'ft') pct = .56 + .30 * (p.r.ft ?? .7); else { pct = this.shotPct(p, c); if (a.v0 > 3.2 && !a.stepb) pct *= .88; }
-      if (ae <= win) { tim = 'perfect'; pct += (1 - pct) * .74 * Math.pow(1 - c, 1.4) * this.far(this.dHoop(p)); } else if (ae <= win + .045) { tim = 'good'; pct *= 1.05; } else if (ae <= win + .12) { tim = e < 0 ? 'early' : 'late'; pct *= .66; } else { tim = e < 0 ? 'vearly' : 'vlate'; pct *= .28; }
+      if (ae <= win) { tim = 'perfect'; pct += (1 - pct) * .74 * Math.pow(1 - c, 1.4) * this.far(this.dHoop(p)); } else if (ae <= win + (bot || a.n === 'ft' ? .045 : .028 + .4 * win)) { tim = 'good'; pct *= bot || a.n === 'ft' ? 1.05 : lerp(1.05, .88, ss(this.dHoop(p), 6, 8.5)); } else if (ae <= win + .12) { tim = e < 0 ? 'early' : 'late'; pct *= .66; } else { tim = e < 0 ? 'vearly' : 'vlate'; pct *= .28; }
     }
     if (bot) pct += (p.team === (this.user ? this.user.team : -1) ? 0 : this.D.shot);
     const make = this.rnd() < clamp(pct, .01, .99); a.timing = tim; a.done = true;
